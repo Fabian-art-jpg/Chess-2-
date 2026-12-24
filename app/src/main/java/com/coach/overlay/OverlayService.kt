@@ -36,6 +36,7 @@ class OverlayService : Service() {
     private var wm: WindowManager? = null
     private var isMinimized = false
     private var mainParams: WindowManager.LayoutParams? = null
+    private var stockfishCode: String? = null
 
     inner class JS {
         @JavascriptInterface fun onMove(uci: String) { Log.d("COACH", "mov: $uci") }
@@ -60,6 +61,9 @@ class OverlayService : Service() {
                 "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toInt())
             }
         }
+        @JavascriptInterface fun getStockfishCode(): String {
+            return stockfishCode ?: ""
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -68,6 +72,19 @@ class OverlayService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        loadStockfishCode()
+    }
+
+    private fun loadStockfishCode() {
+        try {
+            assets.open("stockfish.js").use { input ->
+                stockfishCode = input.bufferedReader().readText()
+                Log.d("COACH", "Stockfish loaded: ${stockfishCode?.length ?: 0} chars")
+            }
+        } catch (e: Exception) {
+            Log.e("COACH", "Error loading stockfish.js", e)
+            stockfishCode = null
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -93,17 +110,20 @@ class OverlayService : Service() {
             settings.allowUniversalAccessFromFileURLs = true
             settings.allowFileAccessFromFileURLs = true
             webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    val url = request?.url?.toString() ?: return null
-                    if (url.endsWith("stockfish.js")) {
-                        try {
-                            val input = assets.open("stockfish.js")
-                            return WebResourceResponse("application/javascript", "UTF-8", input)
-                        } catch (e: Exception) {
-                            Log.e("COACH", "Error loading stockfish.js", e)
-                        }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val code = stockfishCode
+                    if (code != null && code.isNotEmpty()) {
+                        view?.evaluateJavascript(
+                            "window.__stockfishCode = " + escapeJsString(code) + "; if(window.CoachBoard) window.CoachBoard.initStockfishFromCode();",
+                            null
+                        )
+                    } else {
+                        view?.evaluateJavascript(
+                            "if(window.CoachBoard) window.CoachBoard.initStockfishFromCode();",
+                            null
+                        )
                     }
-                    return null
                 }
             }
             addJavascriptInterface(JS(), "AndroidJS")
@@ -152,6 +172,10 @@ class OverlayService : Service() {
         mainParams = params
 
         try { wm?.addView(frame, params) } catch (e: Exception) { Log.e("COACH", "add view", e) }
+    }
+
+    private fun escapeJsString(s: String): String {
+        return "`" + s.replace("\\", "\\\\").replace("`", "\\`").replace("${'$'}", "\\${'$'}") + "`"
     }
 
     private fun createMiniButton() {

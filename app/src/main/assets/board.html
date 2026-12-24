@@ -5,75 +5,305 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Coach Board</title>
 <style>
-:root{--light:#ebecd0;--dark:#739552;--best:#27c93f;--inacc:#f2d33f;--blunder:#e8433a;--arrow:#27c93f;--ring:#f2d33f}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0b0e14;color:#ddd;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:10px;min-height:100vh}
-h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
-#board-wrap{position:relative;width:min(94vw,400px)}
-#board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1/1;border-radius:8px;overflow:hidden;box-shadow:0 0 0 3px #a78bfa,0 8px 32px rgba(0,0,0,.6)}
-.sq{position:relative;display:flex;align-items:center;justify-content:center}
-.sq.light{background:var(--light)}.sq.dark{background:var(--dark)}
-.sq img{width:84%;height:84%;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
-.sq.last{box-shadow:inset 0 0 0 100vmax rgba(242,211,63,.35)}
-.sq.best{box-shadow:inset 0 0 0 100vmax rgba(39,201,63,.55)}
-.sq.inaccuracy{box-shadow:inset 0 0 0 100vmax rgba(242,211,63,.5)}
-.sq.blunder{box-shadow:inset 0 0 0 100vmax rgba(232,67,58,.55)}
-.sq.sel{outline:3px solid var(--ring);outline-offset:-3px;z-index:2}
-#arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#status{width:min(94vw,400px);display:flex;justify-content:space-between;font-size:13px;opacity:.75;margin-top:10px;color:#a78bfa}
-#legend{width:min(94vw,400px);display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:11px}
-#legend span{display:flex;align-items:center;gap:4px}
-#legend i{width:14px;height:14px;border-radius:3px;display:inline-block}
-
-/* Botones de control */
-#controls{position:fixed;top:6px;right:6px;display:flex;gap:6px;z-index:100}
-.ctrl{width:30px;height:30px;border-radius:50%;border:none;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold}
-#btnMin{background:#3b82f6}
-#btnClose{background:#ef4444}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #0b0e14;
+  color: #ddd;
+  font-family: system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px;
+  min-height: 100vh;
+}
+h2 {
+  color: #a78bfa;
+  font-size: 16px;
+  margin-bottom: 10px;
+  letter-spacing: 1px;
+}
+#board-wrap {
+  position: relative;
+  width: min(94vw, 380px);
+}
+#board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  width: 100%;
+  aspect-ratio: 1/1;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px #a78bfa, 0 8px 32px rgba(0,0,0,.6);
+}
+.sq {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(24px, 8vw, 42px);
+  user-select: none;
+  cursor: pointer;
+}
+.sq.light { background: #ebecd0; }
+.sq.dark { background: #739552; }
+.sq .piece {
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.5));
+}
+.sq.last { box-shadow: inset 0 0 0 100vmax rgba(242,211,63,.35); }
+.sq.best { box-shadow: inset 0 0 0 100vmax rgba(39,201,63,.55); }
+.sq.inaccuracy { box-shadow: inset 0 0 0 100vmax rgba(242,211,63,.5); }
+.sq.mistake { box-shadow: inset 0 0 0 100vmax rgba(246,155,47,.5); }
+.sq.blunder { box-shadow: inset 0 0 0 100vmax rgba(232,67,58,.55); }
+.sq.sel { outline: 3px solid #f2d33f; outline-offset: -3px; z-index: 2; }
+#arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#status {
+  width: min(94vw, 380px);
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  opacity: .75;
+  margin-top: 10px;
+  color: #a78bfa;
+}
+#legend {
+  width: min(94vw, 380px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 11px;
+}
+#legend span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#legend i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  display: inline-block;
+}
+#controls {
+  width: min(94vw, 380px);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 15px;
+}
+#controls button {
+  background: #1e293b;
+  color: #a78bfa;
+  border: 1px solid #a78bfa;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+#controls button:active {
+  background: #a78bfa;
+  color: #0b0e14;
+}
 </style>
 </head>
 <body>
-<div id="controls">
-  <button id="btnMin" class="ctrl" title="Minimizar">_</button>
-  <button id="btnClose" class="ctrl" title="Cerrar">×</button>
-</div>
 <h2>♟ COACH LIVE — TABLERO</h2>
-<div id="board-wrap"><div id="board"></div><svg id="arrows"></svg></div>
-<div id="status"><span id="turn">Turno: Blancas</span><span id="eval">Eval: +0.0</span></div>
+<div id="board-wrap">
+  <div id="board"></div>
+  <svg id="arrows"></svg>
+</div>
+<div id="status">
+  <span id="turn">Turno: Blancas</span>
+  <span id="eval">Eval: +0.0</span>
+</div>
 <div id="legend">
   <span><i style="background:rgba(39,201,63,.6)"></i>Mejor</span>
   <span><i style="background:rgba(242,211,63,.6)"></i>Imprecisión</span>
   <span><i style="background:rgba(232,67,58,.6)"></i>Blunder</span>
   <span><i style="background:rgba(242,211,63,.35)"></i>Última jugada</span>
 </div>
-<script>
-const CoachBoard=(()=>{
-const FILES='abcdefgh';
-const PIECES={wk:'https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg',wq:'https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg',wr:'https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg',wb:'https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg',wn:'https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg',wp:'https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg',bk:'https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg',bq:'https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_qdt45.svg',br:'https://upload.wikimedia.org/wikipedia/commons/f/ff/Chess_rdt45.svg',bb:'https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_bdt45.svg',bn:'https://upload.wikimedia.org/wikipedia/commons/e/ef/Chess_ndt45.svg',bp:'https://upload.wikimedia.org/wikipedia/commons/c/cd/Chess_pdt45.svg'};
-let board=[],selected=null,onMove=null,arrows=[];
-const $b=()=>document.getElementById('board');
-const sqId=(f,r)=>FILES[f]+(8-r);
-const parseFen=fen=>{const rows=fen.split(' ')[0].split('/');board=rows.map(row=>{const out=[];for(const ch of row){if(/\d/.test(ch))for(let i=0;i<+ch;i++)out.push(null);else out.push({t:ch.toLowerCase(),w:ch===ch.toUpperCase()});}return out;});};
-const render=()=>{const el=$b();el.innerHTML='';for(let r=0;r<8;r++)for(let f=0;f<8;f++){const d=document.createElement('div');d.className='sq '+((r+f)%2?'dark':'light');d.dataset.id=sqId(f,r);const p=board[r][f];if(p){const img=document.createElement('img');img.src=PIECES[(p.w?'w':'b')+p.t];img.draggable=false;d.appendChild(img);}d.addEventListener('click',()=>tap(d.dataset.id));el.appendChild(d);}drawArrows();};
-const tap=id=>{if(!selected){selected=id;mark();return;}if(selected===id){selected=null;mark();return;}const uci=selected+id;selected=null;mark();if(onMove)onMove(uci);if(window.AndroidJS)window.AndroidJS.onMove(uci);};
-const mark=()=>document.querySelectorAll('.sq').forEach(s=>s.classList.toggle('sel',s.dataset.id===selected));
-const drawArrows=()=>{const svg=document.getElementById('arrows'),be=$b();if(!svg||!be)return;const size=be.clientWidth;if(!size){requestAnimationFrame(drawArrows);return;}svg.setAttribute('viewBox',`0 0 ${size} ${size}`);const cell=size/8;const xy=id=>{const f=FILES.indexOf(id[0]),r=8-(+id[1]);return[f*cell+cell/2,r*cell+cell/2];};svg.innerHTML=arrows.map(a=>{const[x1,y1]=xy(a.from),[x2,y2]=xy(a.to);const c=a.color||'var(--arrow)';return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${cell*0.14}" stroke-linecap="round" opacity="0.85"/><circle cx="${x2}" cy="${y2}" r="${cell*0.18}" fill="${c}" opacity="0.85"/>`;}).join('');};
-const clearCls=()=>document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','inaccuracy','blunder'));
-return{init(){render();window.addEventListener('resize',drawArrows);},setFen(fen){parseFen(fen);clearCls();render();},setLastMove(from,to){clearCls();document.querySelector(`[data-id="${from}"]`)?.classList.add('last');document.querySelector(`[data-id="${to}"]`)?.classList.add('last');},setEvalMoves(list){list.forEach(m=>document.querySelector(`[data-id="${m.to}"]`)?.classList.add(m.cls));},showArrow(from,to,color){arrows.push({from,to,color});drawArrows();},clearArrows(){arrows=[];drawArrows();},setEvalText(t){document.getElementById('eval').textContent=t;},setTurnText(t){document.getElementById('turn').textContent=t;}};
-})();
-CoachBoard.init();
-CoachBoard.setFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
-CoachBoard.setLastMove("e2","e4");
-CoachBoard.setEvalMoves([{from:"d7",to:"d5",cls:"best"},{from:"g8",to:"f6",cls:"inaccuracy"}]);
-CoachBoard.showArrow("d7","d5");
+<div id="controls">
+  <button onclick="CoachBoard.undo()">Deshacer</button>
+  <button onclick="CoachBoard.flip()">Girar</button>
+  <button onclick="CoachBoard.reset()">Reiniciar</button>
+</div>
 
-// Botones de control
-document.getElementById('btnMin').addEventListener('click',()=>{
-  if(window.AndroidJS) window.AndroidJS.minimize();
-});
-document.getElementById('btnClose').addEventListener('click',()=>{
-  if(window.AndroidJS) window.AndroidJS.close();
-});
+<script>
+const CoachBoard = (() => {
+  const PIECES = {
+    K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
+    k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟'
+  };
+  const FILES = 'abcdefgh';
+  let board = [], selected = null, flipped = false, history = [];
+  let arrows = [];
+
+  const $b = () => document.getElementById('board');
+  const sqId = (f, r) => FILES[f] + (8 - r);
+
+  const initialFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+  const parseFen = fen => {
+    const rows = fen.split(' ')[0].split('/');
+    board = rows.map(row => {
+      const out = [];
+      for (const ch of row) {
+        if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) out.push(null);
+        else out.push(ch);
+      }
+      return out;
+    });
+  };
+
+  const render = () => {
+    const el = $b();
+    el.innerHTML = '';
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const displayR = flipped ? 7 - r : r;
+        const displayF = flipped ? 7 - f : f;
+        const d = document.createElement('div');
+        d.className = 'sq ' + ((displayR + displayF) % 2 ? 'dark' : 'light');
+        d.dataset.id = sqId(displayF, displayR);
+        const piece = board[displayR][displayF];
+        if (piece) {
+          const span = document.createElement('span');
+          span.className = 'piece';
+          span.textContent = PIECES[piece];
+          d.appendChild(span);
+        }
+        d.addEventListener('click', () => tap(d.dataset.id));
+        el.appendChild(d);
+      }
+    }
+    drawArrows();
+  };
+
+  const tap = id => {
+    if (!selected) {
+      selected = id;
+      mark();
+      return;
+    }
+    if (selected === id) {
+      selected = null;
+      mark();
+      return;
+    }
+    const uci = selected + id;
+    history.push({ from: selected, to: id });
+    applyMove(uci);
+    selected = null;
+    mark();
+    if (window.AndroidJS) window.AndroidJS.onMove(uci);
+  };
+
+  const mark = () => {
+    document.querySelectorAll('.sq').forEach(s =>
+      s.classList.toggle('sel', s.dataset.id === selected));
+  };
+
+  const applyMove = uci => {
+    const from = uci.slice(0, 2), to = uci.slice(2, 4);
+    const fromF = FILES.indexOf(from[0]), fromR = 8 - (+from[1]);
+    const toF = FILES.indexOf(to[0]), toR = 8 - (+to[1]);
+    board[toR][toF] = board[fromR][fromF];
+    board[fromR][fromF] = null;
+    render();
+  };
+
+  const drawArrows = () => {
+    const svg = document.getElementById('arrows');
+    const be = $b();
+    if (!svg || !be) return;
+    const size = be.clientWidth;
+    if (!size) { requestAnimationFrame(drawArrows); return; }
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    const cell = size / 8;
+    const xy = id => {
+      const f = FILES.indexOf(id[0]), r = 8 - (+id[1]);
+      const displayF = flipped ? 7 - f : f;
+      const displayR = flipped ? 7 - r : r;
+      return [displayF * cell + cell / 2, displayR * cell + cell / 2];
+    };
+    svg.innerHTML = arrows.map(a => {
+      const [x1, y1] = xy(a.from), [x2, y2] = xy(a.to);
+      const c = a.color || '#27c93f';
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${cell*0.14}" stroke-linecap="round" opacity="0.85"/>
+              <circle cx="${x2}" cy="${y2}" r="${cell*0.18}" fill="${c}" opacity="0.85"/>`;
+    }).join('');
+  };
+
+  const clearCls = () => {
+    document.querySelectorAll('.sq').forEach(s =>
+      s.classList.remove('last', 'best', 'inaccuracy', 'mistake', 'blunder'));
+  };
+
+  return {
+    init() {
+      parseFen(initialFen);
+      render();
+      window.addEventListener('resize', drawArrows);
+    },
+    undo() {
+      if (history.length === 0) return;
+      const last = history.pop();
+      const fromF = FILES.indexOf(last.from[0]), fromR = 8 - (+last.from[1]);
+      const toF = FILES.indexOf(last.to[0]), toR = 8 - (+last.to[1]);
+      board[fromR][fromF] = board[toR][toF];
+      board[toR][toF] = null;
+      render();
+    },
+    flip() {
+      flipped = !flipped;
+      render();
+    },
+    reset() {
+      parseFen(initialFen);
+      history = [];
+      arrows = [];
+      clearCls();
+      render();
+    },
+    setFen(fen) {
+      parseFen(fen);
+      clearCls();
+      render();
+    },
+    setLastMove(from, to) {
+      clearCls();
+      document.querySelector(`[data-id="${from}"]`)?.classList.add('last');
+      document.querySelector(`[data-id="${to}"]`)?.classList.add('last');
+    },
+    setEvalMoves(list) {
+      list.forEach(m =>
+        document.querySelector(`[data-id="${m.to}"]`)?.classList.add(m.cls));
+    },
+    showArrow(from, to, color) {
+      arrows.push({ from, to, color });
+      drawArrows();
+    },
+    clearArrows() {
+      arrows = [];
+      drawArrows();
+    },
+    setEvalText(t) {
+      document.getElementById('eval').textContent = t;
+    },
+    setTurnText(t) {
+      document.getElementById('turn').textContent = t;
+    }
+  };
+})();
+
+CoachBoard.init();
 </script>
 </body>
 </html>

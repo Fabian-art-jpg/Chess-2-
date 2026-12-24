@@ -47,14 +47,54 @@ inner class JS {
         }
         @JavascriptInterface fun getSettings(): String {
             val sfEnabled = SettingsManager.isSfEnabled(this@OverlayService)
-            val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
             val sfMode = SettingsManager.getSfMode(this@OverlayService)
+            val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
+            val sfAnalysis = SettingsManager.getSfAnalysis(this@OverlayService)
             val maiaMode = SettingsManager.getMaiaMode(this@OverlayService)
             val maiaElo = SettingsManager.getMaiaElo(this@OverlayService)
-            return """{"sfEnabled":$sfEnabled,"sfDepth":$sfDepth,"sfMode":"$sfMode","maiaMode":"$maiaMode","maiaElo":$maiaElo}"""
+            return """{"sfEnabled":$sfEnabled,"sfMode":"$sfMode","sfDepth":$sfDepth,"sfAnalysis":"$sfAnalysis","maiaMode":"$maiaMode","maiaElo":$maiaElo}"""
         }
-        @JavascriptInterface fun onEvalUpdate(eval: String, bestMove: String) {
-            Log.d("COACH", "eval: $eval, best: $bestMove")
+        @JavascriptInterface fun saveSetting(key: String, value: String) {
+            when(key) {
+                "sfEnabled" -> SettingsManager.setSfEnabled(this@OverlayService, value.toBoolean())
+                "sfMode" -> SettingsManager.setSfMode(this@OverlayService, value)
+                "sfDepth" -> SettingsManager.setSfDepth(this@OverlayService, value.toInt())
+                "sfAnalysis" -> SettingsManager.setSfAnalysis(this@OverlayService, value)
+                "maiaMode" -> SettingsManager.setMaiaMode(this@OverlayService, value)
+                "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toInt())
+            }
+        }
+        @JavascriptInterface fun saveSetting(key: String, value: Boolean) {
+            if(key=="sfEnabled")SettingsManager.setSfEnabled(this@OverlayService,value)
+        }
+        @JavascriptInterface fun saveSetting(key: String, value: Int) {
+            when(key){
+                "sfDepth"->SettingsManager.setSfDepth(this@OverlayService,value)
+                "maiaElo"->SettingsManager.setMaiaElo(this@OverlayService,value)
+            }
+        }
+        @JavascriptInterface fun downloadFile(type: String, url: String) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                try {
+                    val dir = File(filesDir, "engines")
+                    if(!dir.exists())dir.mkdirs()
+                    val file = File(dir, if(type=="stockfish")"stockfish.js" else "maia.onnx")
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 30000
+                    conn.readTimeout = 60000
+                    conn.inputStream.use { input ->
+                        file.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    if(type=="stockfish")SettingsManager.setSfDownloaded(this@OverlayService,true)
+                    else SettingsManager.setMaiaDownloaded(this@OverlayService,true)
+                    web?.evaluateJavascript("onDownloadComplete('$type',true)", null)
+                } catch(e: Exception) {
+                    Log.e("COACH","download error",e)
+                    web?.evaluateJavascript("onDownloadComplete('$type',false)", null)
+                }
+            }
         }
     }
 

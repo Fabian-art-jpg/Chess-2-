@@ -19,11 +19,7 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 .sq.valid{outline:3px solid rgba(120,220,140,.9);outline-offset:-3px;z-index:2}
 .sq.capture{outline:3px solid rgba(232,67,58,.95);outline-offset:-3px;z-index:2}
 .sq .icon{position:absolute;top:2px;right:2px;font-size:14px;font-weight:bold;z-index:5;pointer-events:none;text-shadow:0 0 2px #000,0 0 2px #000}
-.icon-best{color:#27c93f}
-.icon-inaccuracy{color:#f2d33f}
-.icon-mistake{color:#f69b2f}
-.icon-blunder{color:#e8433a}
-.icon-brilliant{color:#1a9fff}
+.icon-best{color:#27c93f}.icon-inaccuracy{color:#f2d33f}.icon-mistake{color:#f69b2f}.icon-blunder{color:#e8433a}.icon-brilliant{color:#1a9fff}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #status{width:min(94vw,400px);display:flex;justify-content:space-between;font-size:13px;margin-top:10px;color:#a78bfa}
 #engine{width:min(94vw,400px);font-size:12px;margin-top:6px;color:#7dd3fc;text-align:center}
@@ -32,76 +28,72 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 #controls button:active{background:#a78bfa;color:#0b0e14}
 #window-controls{position:fixed;top:10px;right:10px;display:flex;gap:6px;z-index:100}
 #window-controls button{width:32px;height:32px;border-radius:50%;border:none;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
-#btn-minimize{background:#fbbf24;color:#000}
-#btn-close{background:#ef4444;color:#fff}
+#btn-minimize{background:#fbbf24;color:#000}#btn-close{background:#ef4444;color:#fff}
 #btn-minimize:active,#btn-close:active{opacity:0.7}
-/* Panel de configuración */
 #settings-panel{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(11,14,20,0.98);z-index:200;display:none;flex-direction:column;padding:20px;overflow-y:auto}
 #settings-panel.active{display:flex}
 #settings-panel h3{color:#a78bfa;font-size:18px;margin-bottom:15px}
 .setting-group{margin-bottom:20px}
-.setting-group label{color:#7dd3fc;font-size:14px;display:block;margin-bottom:8px}
+.setting-group>label{color:#7dd3fc;font-size:14px;display:block;margin-bottom:8px}
 .setting-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.setting-row label{color:#ddd;font-size:13px;flex:1}
+.setting-row>label{color:#ddd;font-size:13px;flex:1}
 .setting-row input[type="range"]{flex:2}
 .setting-row select{flex:2;background:#1e293b;color:#ddd;border:1px solid #a78bfa;padding:5px;border-radius:4px}
 .setting-row input[type="checkbox"]{width:20px;height:20px}
+.download-btn{background:#3b82f6;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;margin-top:5px;cursor:pointer}
+.download-btn:active{background:#2563eb}
+.download-btn:disabled{background:#555;cursor:not-allowed}
 #close-settings{background:#ef4444;color:#fff;border:none;padding:12px;border-radius:6px;font-size:14px;margin-top:10px}
 </style>
 </head>
 <body>
 <div id="window-controls">
-  <button id="btn-settings" title="Configuración">⚙</button>
-  <button id="btn-minimize" title="Minimizar">−</button>
-  <button id="btn-close" title="Cerrar">✕</button>
+  <button id="btn-settings">⚙</button>
+  <button id="btn-minimize">−</button>
+  <button id="btn-close">✕</button>
 </div>
 <h2>♟ COACH LIVE — TABLERO</h2>
-<div id="wrap">
-  <div id="board"></div>
-  <svg id="arrows"></svg>
-</div>
-<div id="status"><span id="turn">Turno: Blancas</span><span id="eval">Eval: cargando...</span></div>
-<div id="engine">Motor: inicializando...</div>
+<div id="wrap"><div id="board"></div><svg id="arrows"></svg></div>
+<div id="status"><span id="turn">Turno: Blancas</span><span id="eval">Eval: --</span></div>
+<div id="engine">Motor: iniciando...</div>
 <div id="controls">
   <button id="btn-undo">Deshacer</button>
   <button id="btn-flip">Girar</button>
   <button id="btn-reset">Reiniciar</button>
 </div>
 
-<!-- Panel de configuración -->
 <div id="settings-panel">
   <h3>⚙️ Configuración</h3>
   <div class="setting-group">
     <label>🤖 Stockfish</label>
-    <div class="setting-row">
-      <label>Activar</label>
-      <input type="checkbox" id="sf-enabled">
-    </div>
-    <div class="setting-row">
-      <label>Profundidad: <span id="sf-depth-val">18</span></label>
-      <input type="range" id="sf-depth" min="1" max="30" value="18">
-    </div>
-    <div class="setting-row">
-      <label>Modo</label>
+    <div class="setting-row"><label>Activar</label><input type="checkbox" id="sf-enabled"></div>
+    <div class="setting-row"><label>Modo</label>
       <select id="sf-mode">
-        <option value="after_move">Después de jugada</option>
-        <option value="continuous">Análisis continuo</option>
+        <option value="online">Online (Lichess API)</option>
+        <option value="local">Local (stockfish.js)</option>
       </select>
     </div>
+    <div class="setting-row"><label>Profundidad: <span id="sf-depth-val">18</span></label><input type="range" id="sf-depth" min="1" max="30" value="18"></div>
+    <div class="setting-row"><label>Análisis</label>
+      <select id="sf-analysis">
+        <option value="after_move">Después de jugada</option>
+        <option value="continuous">Continuo</option>
+      </select>
+    </div>
+    <button class="download-btn" id="btn-download-sf">⬇ Descargar Stockfish local (90MB)</button>
+    <div id="sf-status" style="color:#7dd3fc;font-size:12px;margin-top:5px"></div>
   </div>
   <div class="setting-group">
     <label>🧠 Maia</label>
-    <div class="setting-row">
-      <label>Modo</label>
+    <div class="setting-row"><label>Modo</label>
       <select id="maia-mode">
-        <option value="online">Internet (Lichess)</option>
+        <option value="online">Online (Lichess)</option>
         <option value="local">Local (descargado)</option>
       </select>
     </div>
-    <div class="setting-row">
-      <label>ELO: <span id="maia-elo-val">1500</span></label>
-      <input type="range" id="maia-elo" min="1000" max="2000" value="1500" step="50">
-    </div>
+    <div class="setting-row"><label>ELO: <span id="maia-elo-val">1500</span></label><input type="range" id="maia-elo" min="1000" max="2000" value="1500" step="50"></div>
+    <button class="download-btn" id="btn-download-maia">⬇ Descargar Maia local (~100MB)</button>
+    <div id="maia-status" style="color:#7dd3fc;font-size:12px;margin-top:5px"></div>
   </div>
   <button id="close-settings">Cerrar</button>
 </div>
@@ -113,13 +105,14 @@ const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w',epTarget=null;
 let castling={wK:true,wQ:true,bK:true,bQ:true};
-let settings={sfEnabled:true,sfDepth:18,sfMode:'after_move',maiaMode:'online',maiaElo:1500};
+let settings={sfEnabled:true,sfMode:'online',sfDepth:18,sfAnalysis:'after_move',maiaMode:'online',maiaElo:1500};
 let currentEval=0;
 let lastMoveClassification=null;
 let bestMoveArrow=null;
 let sfWorker=null;
 let sfReady=false;
 let pendingFen=null;
+let analysisTimeout=null;
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 
@@ -149,17 +142,46 @@ const canCastle=(white,long)=>{
   return true;
 };
 
-// ===== STOCKFISH (Blob URL para WebView) =====
-const initStockfish=()=>{
+// ===== STOCKFISH ONLINE (Lichess API) =====
+const analyzeOnline=(fen)=>{
+  if(!settings.sfEnabled)return;
+  document.getElementById('engine').textContent='Motor: analizando...';
+  fetch('https://lichess.org/api/cloud-eval?fen='+encodeURIComponent(fen)+'&multiPv=1')
+    .then(r=>r.json())
+    .then(data=>{
+      if(data.error){document.getElementById('engine').textContent='Motor: error API';return;}
+      const pv=data.pvs[0];
+      let cp=pv.cp||0;
+      if(turn==='b')cp=-cp;
+      currentEval=cp;
+      const evalStr=(cp/100).toFixed(2);
+      document.getElementById('eval').textContent=`Eval: ${cp>0?'+':''}${evalStr}`;
+      document.getElementById('engine').textContent='Motor: Stockfish online ✓';
+      if(pv.moves){
+        const firstMove=pv.moves.split(' ')[0];
+        if(firstMove&&firstMove.length>=4){
+          bestMoveArrow={from:firstMove.slice(0,2),to:firstMove.slice(2,4)};
+          drawArrows();
+        }
+      }
+    })
+    .catch(e=>{document.getElementById('engine').textContent='Motor: sin conexión';});
+};
+
+// ===== STOCKFISH LOCAL (Web Worker) =====
+const initStockfishLocal=()=>{
   try{
-    fetch('stockfish.js').then(r=>r.text()).then(code=>{
+    fetch('stockfish.js').then(r=>{
+      if(!r.ok)throw new Error('404');
+      return r.text();
+    }).then(code=>{
       const blob=new Blob([code],{type:'application/javascript'});
       const url=URL.createObjectURL(blob);
       sfWorker=new Worker(url);
       sfWorker.onmessage=(e)=>{
         const line=e.data;
-        if(line==='uciok'){sfReady=true;document.getElementById('engine').textContent='Motor: Stockfish listo';}
-        if(line==='readyok'&&pendingFen){analyzePosition(pendingFen);pendingFen=null;}
+        if(line==='uciok'){sfReady=true;document.getElementById('engine').textContent='Motor: Stockfish local ✓';}
+        if(line==='readyok'&&pendingFen){analyzeLocal(pendingFen);pendingFen=null;}
         if(line.startsWith('info')&&line.includes('score')&&line.includes('pv')){
           const scoreMatch=line.match(/score cp (-?\d+)/);
           const mateMatch=line.match(/score mate (-?\d+)/);
@@ -178,18 +200,24 @@ const initStockfish=()=>{
           }
         }
       };
-      sfWorker.onerror=(e)=>{document.getElementById('engine').textContent='Motor: error al cargar';};
+      sfWorker.onerror=()=>{document.getElementById('engine').textContent='Motor: error worker';};
       sfWorker.postMessage('uci');
       sfWorker.postMessage('isready');
-    }).catch(e=>{document.getElementById('engine').textContent='Motor: no disponible';});
-  }catch(e){document.getElementById('engine').textContent='Motor: no disponible';}
+    }).catch(()=>{document.getElementById('engine').textContent='Motor: stockfish.js no encontrado';});
+  }catch(e){document.getElementById('engine').textContent='Motor: error';}
 };
-const analyzePosition=(fen)=>{
+const analyzeLocal=(fen)=>{
   if(!sfWorker||!settings.sfEnabled)return;
   if(!sfReady){pendingFen=fen;sfWorker.postMessage('isready');return;}
   sfWorker.postMessage('position fen '+fen);
   sfWorker.postMessage('go depth '+settings.sfDepth);
 };
+const analyzePosition=(fen)=>{
+  if(!settings.sfEnabled){document.getElementById('engine').textContent='Motor: desactivado';return;}
+  if(settings.sfMode==='online')analyzeOnline(fen);
+  else analyzeLocal(fen);
+};
+
 const classifyMove=(prevEval,newEval,isBestMove)=>{
   if(isBestMove)return{icon:'✔',cls:'best'};
   const diff=Math.abs(newEval-prevEval)/100;
@@ -237,7 +265,13 @@ const render=()=>{
       const dr=flipped?7-r:r,df=flipped?7-f:f;
       const d=document.createElement('div');d.className='sq '+((dr+df)%2?'dark':'light');d.dataset.id=id(df,dr);
       const p=board[dr]&&board[dr][df];if(p){const s=document.createElement('span');s.className=p.w?'pw':'pb';s.textContent=G[p.t];d.appendChild(s);}
-      if(sel&&isValidMove(sel,d.dataset.id)){const isCap=(p&&p.w!==(turn==='w'))||(epTarget===d.dataset.id);d.classList.add(isCap?'capture':'valid');}
+      if(sel&&isValidMove(sel,d.dataset.id)){
+        // BUG FIX: solo marcar captura al paso si la pieza es un peón
+        const selPiece=board[8-(+sel[1])]&&board[8-(+sel[1])][F.indexOf(sel[0])];
+        const isEpCapture=(epTarget===d.dataset.id&&selPiece&&selPiece.t==='p');
+        const isNormalCapture=(p&&p.w!==(turn==='w'));
+        d.classList.add((isNormalCapture||isEpCapture)?'capture':'valid');
+      }
       d.onclick=()=>tap(d.dataset.id);
       el.appendChild(d);
     }}
@@ -303,41 +337,101 @@ const drawArrows=()=>{
 };
 const clr=()=>{try{document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','good','inaccuracy','mistake','blunder'));document.querySelectorAll('.icon').forEach(el=>el.remove());}catch(e){}};
 
-// ===== PANEL DE CONFIGURACIÓN =====
+// ===== CONFIGURACIÓN =====
 const initSettings=()=>{
   const panel=document.getElementById('settings-panel');
   const sfEnabled=document.getElementById('sf-enabled');
+  const sfMode=document.getElementById('sf-mode');
   const sfDepth=document.getElementById('sf-depth');
   const sfDepthVal=document.getElementById('sf-depth-val');
-  const sfMode=document.getElementById('sf-mode');
+  const sfAnalysis=document.getElementById('sf-analysis');
   const maiaMode=document.getElementById('maia-mode');
   const maiaElo=document.getElementById('maia-elo');
   const maiaEloVal=document.getElementById('maia-elo-val');
+  const btnDownloadSf=document.getElementById('btn-download-sf');
+  const btnDownloadMaia=document.getElementById('btn-download-maia');
+  const sfStatus=document.getElementById('sf-status');
+  const maiaStatus=document.getElementById('maia-status');
   const closeBtn=document.getElementById('close-settings');
   
+  // Cargar valores
   sfEnabled.checked=settings.sfEnabled;
+  sfMode.value=settings.sfMode;
   sfDepth.value=settings.sfDepth;
   sfDepthVal.textContent=settings.sfDepth;
-  sfMode.value=settings.sfMode;
+  sfAnalysis.value=settings.sfAnalysis;
   maiaMode.value=settings.maiaMode;
   maiaElo.value=settings.maiaElo;
   maiaEloVal.textContent=settings.maiaElo;
   
-  sfEnabled.addEventListener('change',()=>{settings.sfEnabled=sfEnabled.checked;});
-  sfDepth.addEventListener('input',()=>{settings.sfDepth=parseInt(sfDepth.value);sfDepthVal.textContent=sfDepth.value;});
-  sfMode.addEventListener('change',()=>{settings.sfMode=sfMode.value;});
-  maiaMode.addEventListener('change',()=>{settings.maiaMode=maiaMode.value;});
-  maiaElo.addEventListener('input',()=>{settings.maiaElo=parseInt(maiaElo.value);maiaEloVal.textContent=maiaElo.value;});
-  closeBtn.addEventListener('click',()=>{panel.classList.remove('active');});
+  // Event listeners
+  sfEnabled.addEventListener('change',()=>{
+    settings.sfEnabled=sfEnabled.checked;
+    if(window.AndroidJS)AndroidJS.saveSetting('sfEnabled',settings.sfEnabled);
+    if(!settings.sfEnabled){document.getElementById('engine').textContent='Motor: desactivado';bestMoveArrow=null;drawArrows();}
+    else analyzePosition(getFen());
+  });
+  sfMode.addEventListener('change',()=>{
+    settings.sfMode=sfMode.value;
+    if(window.AndroidJS)AndroidJS.saveSetting('sfMode',settings.sfMode);
+    if(settings.sfMode==='local'&&!sfWorker)initStockfishLocal();
+    else analyzePosition(getFen());
+  });
+  sfDepth.addEventListener('input',()=>{
+    settings.sfDepth=parseInt(sfDepth.value);
+    sfDepthVal.textContent=settings.sfDepth;
+    if(window.AndroidJS)AndroidJS.saveSetting('sfDepth',settings.sfDepth);
+  });
+  sfAnalysis.addEventListener('change',()=>{
+    settings.sfAnalysis=sfAnalysis.value;
+    if(window.AndroidJS)AndroidJS.saveSetting('sfAnalysis',settings.sfAnalysis);
+  });
+  maiaMode.addEventListener('change',()=>{
+    settings.maiaMode=maiaMode.value;
+    if(window.AndroidJS)AndroidJS.saveSetting('maiaMode',settings.maiaMode);
+  });
+  maiaElo.addEventListener('input',()=>{
+    settings.maiaElo=parseInt(maiaElo.value);
+    maiaEloVal.textContent=settings.maiaElo;
+    if(window.AndroidJS)AndroidJS.saveSetting('maiaElo',settings.maiaElo);
+  });
   
+  // Botones de descarga
+  btnDownloadSf.addEventListener('click',()=>{
+    if(window.AndroidJS){
+      sfStatus.textContent='Descargando...';
+      AndroidJS.downloadFile('stockfish','https://raw.githubusercontent.com/niclasberg/stockfish.js/master/stockfish.js');
+    }
+  });
+  btnDownloadMaia.addEventListener('click',()=>{
+    if(window.AndroidJS){
+      maiaStatus.textContent='Descargando...';
+      AndroidJS.downloadFile('maia','https://example.com/maia-1500.onnx');
+    }
+  });
+  
+  closeBtn.addEventListener('click',()=>{panel.classList.remove('active');});
   document.getElementById('btn-settings').addEventListener('click',()=>{panel.classList.add('active');});
+};
+
+// Callback desde Android
+window.onDownloadComplete=(type,success)=>{
+  const status=document.getElementById(type+'-status');
+  if(status)status.textContent=success?'✓ Descargado':'✗ Error al descargar';
 };
 
 return{
   init(){
     try{
+      if(window.AndroidJS){
+        try{
+          const s=JSON.parse(AndroidJS.getSettings());
+          settings={...settings,...s};
+        }catch(e){}
+      }
       parse(INITIAL_FEN);render();
-      initStockfish();
+      if(settings.sfMode==='online')analyzeOnline(INITIAL_FEN);
+      else initStockfishLocal();
       initSettings();
       window.addEventListener('resize',drawArrows);
     }catch(e){console.error('init',e);}

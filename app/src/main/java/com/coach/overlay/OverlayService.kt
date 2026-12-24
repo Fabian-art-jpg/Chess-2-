@@ -58,6 +58,7 @@ class OverlayService : Service() {
 }
         @JavascriptInterface fun saveSetting(key: String, value: String) {
             when(key) {
+                "personality" -> SettingsManager.setPersonality(this@OverlayService, value)
                 "sfEnabled" -> SettingsManager.setSfEnabled(this@OverlayService, value.toBoolean())
                 "sfMode" -> SettingsManager.setSfMode(this@OverlayService, value)
                 "sfDepth" -> SettingsManager.setSfDepth(this@OverlayService, value.toInt())

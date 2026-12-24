@@ -60,6 +60,25 @@ const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w';
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
+
+// ===== FUNCIONES AUXILIARES (jaque) =====
+const inB=(f,r)=>f>=0&&f<8&&r>=0&&r<8;
+const clone=b=>b.map(row=>row.map(p=>p?{t:p.t,w:p.w}:null));
+const findKing=(b,white)=>{
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(p&&p.t==='k'&&p.w===white)return[f,r];}
+  return null;
+};
+const isAttacked=(b,f,r,byWhite)=>{
+  const pr=byWhite?r+1:r-1;
+  for(const df of[-1,1]){const nf=f+df;if(inB(nf,pr)){const p=b[pr][nf];if(p&&p.w===byWhite&&p.t==='p')return true;}}
+  for(const[df,dr]of[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){const nf=f+df,nr=r+dr;if(inB(nf,nr)){const p=b[nr][nf];if(p&&p.w===byWhite&&p.t==='n')return true;}}
+  for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){if(!df&&!dr)continue;const nf=f+df,nr=r+dr;if(inB(nf,nr)){const p=b[nr][nf];if(p&&p.w===byWhite&&p.t==='k')return true;}}
+  for(const[df,dr]of[[0,1],[0,-1],[1,0],[-1,0]]){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const p=b[nr][nf];if(p){if(p.w===byWhite&&(p.t==='r'||p.t==='q'))return true;break;}nf+=df;nr+=dr;}}
+  for(const[df,dr]of[[1,1],[1,-1],[-1,1],[-1,-1]]){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const p=b[nr][nf];if(p){if(p.w===byWhite&&(p.t==='b'||p.t==='q'))return true;break;}nf+=df;nr+=dr;}}
+  return false;
+};
+
+// ===== PARSE FEN =====
 const parse=fen=>{
   try{
     const parts=fen.split(' ');
@@ -78,23 +97,10 @@ const parse=fen=>{
   }catch(e){
     console.error('parse error:',e);
     board=Array(8).fill(null).map(()=>Array(8).fill(null));
-    const inB=(f,r)=>f>=0&&f<8&&r>=0&&r<8;
-const clone=b=>b.map(row=>row.map(p=>p?{t:p.t,w:p.w}:null));
-const findKing=(b,white)=>{
-  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(p&&p.t==='k'&&p.w===white)return[f,r];}
-  return null;
-};
-const isAttacked=(b,f,r,byWhite)=>{
-  const pr=byWhite?r+1:r-1;
-  for(const df of[-1,1]){const nf=f+df;if(inB(nf,pr)){const p=b[pr][nf];if(p&&p.w===byWhite&&p.t==='p')return true;}}
-  for(const[df,dr]of[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){const nf=f+df,nr=r+dr;if(inB(nf,nr)){const p=b[nr][nf];if(p&&p.w===byWhite&&p.t==='n')return true;}}
-  for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){if(!df&&!dr)continue;const nf=f+df,nr=r+dr;if(inB(nf,nr)){const p=b[nr][nf];if(p&&p.w===byWhite&&p.t==='k')return true;}}
-  for(const[df,dr]of[[0,1],[0,-1],[1,0],[-1,0]]){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const p=b[nr][nf];if(p){if(p.w===byWhite&&(p.t==='r'||p.t==='q'))return true;break;}nf+=df;nr+=dr;}}
-  for(const[df,dr]of[[1,1],[1,-1],[-1,1],[-1,-1]]){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const p=b[nr][nf];if(p){if(p.w===byWhite&&(p.t==='b'||p.t==='q'))return true;break;}nf+=df;nr+=dr;}}
-  return false;
-};
   }
 };
+
+// ===== VALIDACIÓN DE MOVIMIENTOS (con jaque) =====
 const isValidMove=(from,to)=>{
   const ff=F.indexOf(from[0]),fr=8-(+from[1]);
   const tf=F.indexOf(to[0]),tr=8-(+to[1]);
@@ -117,7 +123,6 @@ const isValidMove=(from,to)=>{
     case 'q':if(ff===tf||fr===tr||df===dr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
   }
   if(!ok)return false;
-  // 👇 lo nuevo: no permitir dejar tu rey en jaque
   const test=clone(board);
   test[tr][tf]=test[fr][ff];test[fr][ff]=null;
   if(p.t==='p'&&(tr===0||tr===7))test[tr][tf]={t:'q',w:p.w};
@@ -125,56 +130,17 @@ const isValidMove=(from,to)=>{
   if(k&&isAttacked(test,k[0],k[1],!p.w))return false;
   return true;
 };
-      case 'r':{
-        if(fromF!==toF&&fromR!==toR)return false;
-        const stepF=fromF===toF?0:(toF>fromF?1:-1);
-        const stepR=fromR===toR?0:(toR>fromR?1:-1);
-        let r=fromR+stepR,f=fromF+stepF;
-        while(r!==toR||f!==toF){
-          if(board[r][f])return false;
-          r+=stepR;f+=stepF;
-        }
-        return true;
-      }
-      case 'b':{
-        if(df!==dr)return false;
-        const stepF=toF>fromF?1:-1;
-        const stepR=toR>fromR?1:-1;
-        let r=fromR+stepR,f=fromF+stepF;
-        while(r!==toR||f!==toF){
-          if(board[r][f])return false;
-          r+=stepR;f+=stepF;
-        }
-        return true;
-      }
-      case 'q':{
-        if(fromF!==toF&&fromR!==toR&&df!==dr)return false;
-        const stepF=fromF===toF?0:(toF>fromF?1:-1);
-        const stepR=fromR===toR?0:(toR>fromR?1:-1);
-        let r=fromR+stepR,f=fromF+stepF;
-        while(r!==toR||f!==toF){
-          if(board[r][f])return false;
-          r+=stepR;f+=stepF;
-        }
-        return true;
-      }
-      case 'n':{
-        return(df===1&&dr===2)||(df===2&&dr===1);
-      }
-      case 'k':{
-        return df<=1&&dr<=1;
-      }
-    }
-    return false;
-  }catch(e){
-    console.error('isValidMove error:',e);
-    return false;
-  }
-};
+
+// ===== RENDER =====
 const render=()=>{
   try{
     const el=$b();
     if(!el)return;
+    if(sel){
+      const sf=F.indexOf(sel[0]),sr=8-(+sel[1]);
+      const sp=board[sr]&&board[sr][sf];
+      if(!sp||sp.w!==(turn==='w')){sel=null;}
+    }
     el.innerHTML='';
     for(let r=0;r<8;r++){
       for(let f=0;f<8;f++){
@@ -190,101 +156,51 @@ const render=()=>{
           s.textContent=G[p.t];
           d.appendChild(s);
         }
+        if(sel&&isValidMove(sel,d.dataset.id)){d.classList.add('valid');}
         d.onclick=()=>tap(d.dataset.id);
         el.appendChild(d);
       }
     }
     drawArrows();
-    updateTurnText();
+    document.getElementById('turn').textContent='Turno: '+(turn==='w'?'Blancas':'Negras');
   }catch(e){
     console.error('render error:',e);
   }
 };
-const updateTurnText=()=>{
-  try{
-    document.getElementById('turn').textContent='Turno: '+(turn==='w'?'Blancas':'Negras');
-  }catch(e){}
-};
-const showValidMoves=(from)=>{
-  try{
-    const fromF=F.indexOf(from[0]);
-    const fromR=8-(+from[1]);
-    document.querySelectorAll('.sq').forEach(sq=>{
-      const to=sq.dataset.id;
-      if(to&&isValidMove(from,to)){
-        sq.classList.add('valid');
-      }
-    });
-  }catch(e){}
-};
-const clearValidMoves=()=>{
-  try{
-    document.querySelectorAll('.sq').forEach(sq=>sq.classList.remove('valid'));
-  }catch(e){}
-};
+
+// ===== TAP (con coronación) =====
 const tap=i=>{
-  const f=F.indexOf(i[0]),r=8-(+i[1]);
-  if(!inB(f,r))return;
-  const piece=board[r]&&board[r][f];
-  if(!sel){
-    if(piece&&piece.w===(turn==='w')){sel=i;mark();showValidMoves(i);}
-    return;
-  }
-  if(sel===i){sel=null;mark();clearValidMoves();return;}
-  if(isValidMove(sel,i)){
-    const fromF=F.indexOf(sel[0]),fromR=8-(+sel[1]);
-    const moving=board[fromR][fromF];
-    const uci=sel+i;
-    history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn});
-    board[r][f]=moving;
-    board[fromR][fromF]=null;
-    if(moving.t==='p'&&(r===0||r===7))moving.t='q';   // 👈 coronación
-    turn=turn==='w'?'b':'w';
-    sel=null;mark();clearValidMoves();render();
-    if(window.AndroidJS)AndroidJS.onMove(uci);
-  }else{
-    if(piece&&piece.w===(turn==='w')){sel=i;mark();clearValidMoves();showValidMoves(i);}
-    else{sel=null;mark();clearValidMoves();}
-  }
-};
-      if(isValidMove(sel,i)){
-        const fromF=F.indexOf(sel[0]);
-        const fromR=8-(+sel[1]);
-        const toF=F.indexOf(i[0]);
-        const toR=8-(+i[1]);
-        const movingPiece=board[fromR]&&board[fromR][fromF];
-        if(!movingPiece){sel=null;mark();clearValidMoves();return;}
-        history.push({from:sel,to:i,piece:JSON.parse(JSON.stringify(movingPiece)),captured:board[toR]&&board[toR][toF]?JSON.parse(JSON.stringify(board[toR][toF])):null,prevTurn:turn});
-        board[toR][toF]=movingPiece;
-        board[fromR][fromF]=null;
-        turn=turn==='w'?'b':'w';
-        sel=null;
-        mark();
-        clearValidMoves();
-        render();
-        if(window.AndroidJS)AndroidJS.onMove(sel+i);
-      }else{
-        if(piece&&piece.w===(turn==='w')){
-          sel=i;
-          mark();
-          clearValidMoves();
-          showValidMoves(i);
-        }else{
-          sel=null;
-          mark();
-          clearValidMoves();
-        }
-      }
+  try{
+    const f=F.indexOf(i[0]),r=8-(+i[1]);
+    if(!inB(f,r))return;
+    const piece=board[r]&&board[r][f];
+    if(!sel){
+      if(piece&&piece.w===(turn==='w')){sel=i;render();}
+      return;
+    }
+    if(sel===i){sel=null;render();return;}
+    if(isValidMove(sel,i)){
+      const fromF=F.indexOf(sel[0]),fromR=8-(+sel[1]);
+      const moving=board[fromR][fromF];
+      const uci=sel+i;
+      history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn});
+      board[r][f]=moving;
+      board[fromR][fromF]=null;
+      if(moving.t==='p'&&(r===0||r===7))moving.t='q';
+      turn=turn==='w'?'b':'w';
+      sel=null;
+      render();
+      if(window.AndroidJS)AndroidJS.onMove(uci);
+    }else{
+      if(piece&&piece.w===(turn==='w')){sel=i;render();}
+      else{sel=null;render();}
     }
   }catch(e){
     console.error('tap error:',e);
   }
 };
-const mark=()=>{
-  try{
-    document.querySelectorAll('.sq').forEach(s=>s.classList.toggle('sel',s.dataset.id===sel));
-  }catch(e){}
-};
+
+// ===== ARROWS =====
 const drawArrows=()=>{
   try{
     const svg=document.getElementById('arrows');
@@ -294,26 +210,23 @@ const drawArrows=()=>{
     if(!sz){requestAnimationFrame(drawArrows);return;}
     svg.setAttribute('viewBox',`0 0 ${sz} ${sz}`);
     const c=sz/8;
-    const xy=i=>{
-      const f=F.indexOf(i[0]);
-      const r=8-(+i[1]);
-      return[f*c+c/2,r*c+c/2];
-    };
+    const xy=i=>{const f=F.indexOf(i[0]),r=8-(+i[1]);return[f*c+c/2,r*c+c/2];};
     svg.innerHTML=arrows.map(a=>{
-      const[x1,y1]=xy(a.from);
-      const[x2,y2]=xy(a.to);
-      const col=a.color||'var(--arrow)';
+      const[x1,y1]=xy(a.from),[x2,y2]=xy(a.to);const col=a.color||'var(--arrow)';
       return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${c*0.14}" stroke-linecap="round" opacity="0.9"/><circle cx="${x2}" cy="${y2}" r="${c*0.18}" fill="${col}" opacity="0.9"/>`;
     }).join('');
   }catch(e){
     console.error('drawArrows error:',e);
   }
 };
+
 const clr=()=>{
   try{
     document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','good','inaccuracy','mistake','blunder'));
   }catch(e){}
 };
+
+// ===== API PÚBLICA =====
 return{
   init(){
     try{
@@ -371,9 +284,6 @@ return{
   setEvalText(t){
     try{document.getElementById('eval').textContent=t;}catch(e){}
   },
-  setTurnText(t){
-    try{document.getElementById('turn').textContent=t;}catch(e){}
-  },
   setEngine(t){
     try{document.getElementById('engine').textContent=t;}catch(e){}
   },
@@ -387,16 +297,12 @@ return{
     try{
       if(history.length===0)return;
       const last=history.pop();
-      const fromF=F.indexOf(last.from[0]);
-      const fromR=8-(+last.from[1]);
-      const toF=F.indexOf(last.to[0]);
-      const toR=8-(+last.to[1]);
+      const fromF=F.indexOf(last.from[0]),fromR=8-(+last.from[1]);
+      const toF=F.indexOf(last.to[0]),toR=8-(+last.to[1]);
       board[fromR][fromF]=last.piece;
       board[toR][toF]=last.captured;
       turn=last.prevTurn;
       sel=null;
-      mark();
-      clearValidMoves();
       render();
     }catch(e){
       console.error('undo error:',e);
@@ -407,6 +313,7 @@ return{
       history=[];
       arrows=[];
       flipped=false;
+      sel=null;
       parse(INITIAL_FEN);
       clr();
       render();

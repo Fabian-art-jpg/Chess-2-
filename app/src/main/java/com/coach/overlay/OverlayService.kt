@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -78,9 +79,12 @@ class OverlayService : Service() {
     private fun createMainView() {
         val density = resources.displayMetrics.density
         val width = (352 * density).toInt()
-        val height = (600 * density).toInt()
+        val height = (620 * density).toInt()
 
-        val frame = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
         container = frame
 
         val webView = WebView(this).apply {
@@ -95,6 +99,7 @@ class OverlayService : Service() {
             webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(Color.TRANSPARENT)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             loadUrl("file:///android_asset/board.html")
         }
         web = webView
@@ -112,7 +117,7 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 12; y = 140 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 12; y = 120 }
         mainParams = params
 
         try { wm?.addView(frame, params) } catch (e: Exception) { Log.e("COACH", "add view", e) }

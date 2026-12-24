@@ -40,9 +40,6 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 .setting-row input[type="range"]{flex:2}
 .setting-row select{flex:2;background:#1e293b;color:#ddd;border:1px solid #a78bfa;padding:5px;border-radius:4px}
 .setting-row input[type="checkbox"]{width:20px;height:20px}
-.download-btn{background:#3b82f6;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;margin-top:5px;cursor:pointer}
-.download-btn:active{background:#2563eb}
-.download-btn:disabled{background:#555;cursor:not-allowed}
 #close-settings{background:#ef4444;color:#fff;border:none;padding:12px;border-radius:6px;font-size:14px;margin-top:10px}
 </style>
 </head>
@@ -69,10 +66,8 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
     <div class="setting-row"><label>Modo</label>
       <select id="engine-mode">
         <option value="lichess">Lichess API (online)</option>
-        <option value="local">Stockfish local (requiere descarga)</option>
       </select>
     </div>
-    <div class="setting-row"><label>Profundidad: <span id="sf-depth-val">18</span></label><input type="range" id="sf-depth" min="1" max="30" value="18"></div>
     <div class="setting-row"><label>Análisis</label>
       <select id="sf-analysis">
         <option value="after_move">Después de jugada</option>
@@ -85,11 +80,9 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
     <div class="setting-row"><label>Modo</label>
       <select id="maia-mode">
         <option value="online">Online (Lichess)</option>
-        <option value="local">Local (en desarrollo)</option>
       </select>
     </div>
     <div class="setting-row"><label>ELO: <span id="maia-elo-val">1500</span></label><input type="range" id="maia-elo" min="1000" max="2000" value="1500" step="50"></div>
-    <div id="maia-status" style="color:#f2d33f;font-size:12px;margin-top:5px">⚠️ Maia local requiere ONNX Runtime (en desarrollo)</div>
   </div>
   <button id="close-settings">Cerrar</button>
 </div>
@@ -101,11 +94,10 @@ const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w',epTarget=null;
 let castling={wK:true,wQ:true,bK:true,bQ:true};
-let settings={engineMode:'lichess',sfDepth:18,sfAnalysis:'after_move',maiaMode:'online',maiaElo:1500};
+let settings={engineMode:'lichess',sfAnalysis:'after_move',maiaMode:'online',maiaElo:1500};
 let currentEval=0;
 let lastMoveClassification=null;
 let bestMoveArrow=null;
-let maiaArrow=null;
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 
@@ -161,8 +153,7 @@ const analyzeLichess=(fen)=>{
 };
 
 const analyzePosition=(fen)=>{
-  if(settings.engineMode==='lichess')analyzeLichess(fen);
-  else document.getElementById('engine').textContent='Motor: modo local no implementado';
+  analyzeLichess(fen);
 };
 
 const classifyMove=(prevEval,newEval,isBestMove)=>{
@@ -278,7 +269,6 @@ const drawArrows=()=>{
     const xy=i=>{const f=F.indexOf(i[0]),r=8-(+i[1]);return[f*c+c/2,r*c+c/2];};
     const arrowList=[];
     if(bestMoveArrow)arrowList.push({from:bestMoveArrow.from,to:bestMoveArrow.to,color:'#27c93f'});
-    if(maiaArrow)arrowList.push({from:maiaArrow.from,to:maiaArrow.to,color:'#3b82f6'});
     svg.innerHTML=arrowList.map(a=>{const[x1,y1]=xy(a.from),[x2,y2]=xy(a.to);const col=a.color;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${c*0.14}" stroke-linecap="round" opacity="0.9"/><circle cx="${x2}" cy="${y2}" r="${c*0.18}" fill="${col}" opacity="0.9"/>`;}).join('');
   }catch(e){console.error('drawArrows error:',e);}
 };
@@ -288,8 +278,6 @@ const clr=()=>{try{document.querySelectorAll('.sq').forEach(s=>s.classList.remov
 const initSettings=()=>{
   const panel=document.getElementById('settings-panel');
   const engineMode=document.getElementById('engine-mode');
-  const sfDepth=document.getElementById('sf-depth');
-  const sfDepthVal=document.getElementById('sf-depth-val');
   const sfAnalysis=document.getElementById('sf-analysis');
   const maiaMode=document.getElementById('maia-mode');
   const maiaElo=document.getElementById('maia-elo');
@@ -297,8 +285,6 @@ const initSettings=()=>{
   const closeBtn=document.getElementById('close-settings');
   
   engineMode.value=settings.engineMode;
-  sfDepth.value=settings.sfDepth;
-  sfDepthVal.textContent=settings.sfDepth;
   sfAnalysis.value=settings.sfAnalysis;
   maiaMode.value=settings.maiaMode;
   maiaElo.value=settings.maiaElo;
@@ -307,12 +293,6 @@ const initSettings=()=>{
   engineMode.addEventListener('change',()=>{
     settings.engineMode=engineMode.value;
     if(window.AndroidJS)AndroidJS.saveSetting('engineMode',settings.engineMode);
-    analyzePosition(getFen());
-  });
-  sfDepth.addEventListener('input',()=>{
-    settings.sfDepth=parseInt(sfDepth.value);
-    sfDepthVal.textContent=settings.sfDepth;
-    if(window.AndroidJS)AndroidJS.saveSetting('sfDepth',settings.sfDepth);
   });
   sfAnalysis.addEventListener('change',()=>{
     settings.sfAnalysis=sfAnalysis.value;
@@ -369,7 +349,7 @@ return{
       analyzePosition(getFen());
     }catch(e){console.error('undo',e);}
   },
-  reset(){try{history=[];arrows=[];flipped=false;sel=null;epTarget=null;castling={wK:true,wQ:true,bK:true,bQ:true};currentEval=0;lastMoveClassification=null;bestMoveArrow=null;maiaArrow=null;parse(INITIAL_FEN);clr();render();analyzePosition(INITIAL_FEN);}catch(e){}},
+  reset(){try{history=[];arrows=[];flipped=false;sel=null;epTarget=null;castling={wK:true,wQ:true,bK:true,bQ:true};currentEval=0;lastMoveClassification=null;bestMoveArrow=null;parse(INITIAL_FEN);clr();render();analyzePosition(INITIAL_FEN);}catch(e){}},
   getFen(){
     try{
       let fen='';for(let r=0;r<8;r++){let empty=0;for(let f=0;f<8;f++){const p=board[r][f];if(!p)empty++;else{if(empty>0){fen+=empty;empty=0;}fen+=p.w?p.t.toUpperCase():p.t;}}if(empty>0)fen+=empty;if(r<7)fen+='/';}

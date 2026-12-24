@@ -138,12 +138,16 @@ const applyOptions=()=>{
 
 const initStockfishFromCode=()=>{
   try{
-    const code=window.__stockfishCode;
-    if(!code||code.length<100){
-      document.getElementById('engine').textContent='Motor: stockfish.js no cargado';
+    const b64=window.__stockfishBase64;
+    if(!b64||b64.length<100){
+      document.getElementById('engine').textContent='Motor: stockfish.js vacío';
       return;
     }
-    const blob=new Blob([code],{type:'application/javascript'});
+    // Decodificar base64 a Uint8Array
+    const binary=atob(b64);
+    const bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const blob=new Blob([bytes],{type:'application/javascript'});
     const url=URL.createObjectURL(blob);
     sfWorker=new Worker(url);
     sfWorker.onmessage=(e)=>{
@@ -177,12 +181,13 @@ const initStockfishFromCode=()=>{
 };
 
 const doGo=()=>{
+  if(!sfWorker)return;
   sfWorker.postMessage('stop');
   sfWorker.postMessage('position fen '+getFen());
   sfWorker.postMessage('go depth '+settings.depth);
 };
 const analyzePosition=()=>{
-  if(!sfWorker)return;
+  if(!sfWorker){document.getElementById('engine').textContent='Motor: no iniciado';return;}
   pvLines={};
   document.getElementById('engine').textContent='Motor: analizando...';
   if(!sfReady){pendingFen=getFen();return;}
@@ -212,8 +217,8 @@ const pickHuman=()=>{
   humanMoveArrow=scored[0].mv;
 };
 
-const classifyMove=(prevEval,newEval,moveFrom,moveTo,motorBest)=>{
-  if(motorBest&&moveFrom===motorBest.from&&moveTo===motorBest.to)return{icon:'✔',cls:'best'};
+const classifyMove=(prevEval,newEval,motorBest)=>{
+  if(motorBest&&lastMoveFrom===motorBest.from&&lastMoveTo===motorBest.to)return{icon:'✔',cls:'best'};
   const diff=Math.abs(newEval-prevEval)/100;
   if(diff<0.3)return{icon:'✔',cls:'best'};
   if(diff<0.8)return{icon:'?',cls:'inaccuracy'};
@@ -300,9 +305,9 @@ const tap=i=>{
       if(window.AndroidJS)AndroidJS.onMove(uci);
       analyzePosition();
       setTimeout(()=>{
-        const cls=classifyMove(prevEval,currentEval,prevBest?prevBest.from:null,prevBest?prevBest.to:null,prevBest);
+        const cls=classifyMove(prevEval,currentEval,prevBest);
         showClassificationIcon({from:lastMoveFrom,to:lastMoveTo,...cls});
-      },200);
+      },500);
     }else{if(piece&&piece.w===(turn==='w')){sel=i;render();}else{sel=null;render();}}
   }catch(e){console.error('tap error:',e);}
 };

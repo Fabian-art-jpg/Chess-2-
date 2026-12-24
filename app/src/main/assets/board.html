@@ -78,33 +78,53 @@ const parse=fen=>{
   }catch(e){
     console.error('parse error:',e);
     board=Array(8).fill(null).map(()=>Array(8).fill(null));
+    const inB=(f,r)=>f>=0&&f<8&&r>=0&&r<8;
+const clone=b=>b.map(row=>row.map(p=>p?{t:p.t,w:p.w}:null));
+const findKing=(b,white)=>{
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(p&&p.t==='k'&&p.w===white)return[f,r];}
+  return null;
+};
+const isAttacked=(b,f,r,byWhite)=>{
+  const pr=byWhite?r+1:r-1;
+  for(const df of[-1,1]){const nf=f+df;if(inB(nf,pr)){const p=b[pr][nf];if(p&&p.w===byWhite&&p.t==='p')return true;}}
+  for(const[df,dr]of[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){const nf=f+df,nr=r+dr;if(inB(nf,nr)){const p=b[nr][nf];if(p&&p.w===byWhite&&p.t==='n')return true;}}
+  for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){if(!df&&!dr)continue;const nf=f+df,nr=r+dr;if(inB(nf,nr)){const p=b[nr][nf];if(p&&p.w===byWhite&&p.t==='k')return true;}}
+  for(const[df,dr]of[[0,1],[0,-1],[1,0],[-1,0]]){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const p=b[nr][nf];if(p){if(p.w===byWhite&&(p.t==='r'||p.t==='q'))return true;break;}nf+=df;nr+=dr;}}
+  for(const[df,dr]of[[1,1],[1,-1],[-1,1],[-1,-1]]){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const p=b[nr][nf];if(p){if(p.w===byWhite&&(p.t==='b'||p.t==='q'))return true;break;}nf+=df;nr+=dr;}}
+  return false;
+};
   }
 };
 const isValidMove=(from,to)=>{
-  try{
-    const fromF=F.indexOf(from[0]);
-    const fromR=8-(+from[1]);
-    const toF=F.indexOf(to[0]);
-    const toR=8-(+to[1]);
-    const piece=board[fromR]&&board[fromR][fromF];
-    if(!piece)return false;
-    if(piece.w&&turn!=='w')return false;
-    if(!piece.w&&turn!=='b')return false;
-    const target=board[toR]&&board[toR][toF];
-    if(target&&target.w===piece.w)return false;
-    const df=Math.abs(toF-fromF);
-    const dr=Math.abs(toR-fromR);
-    switch(piece.t){
-      case 'p':{
-        const dir=piece.w?-1:1;
-        const startRow=piece.w?6:1;
-        if(fromF===toF&&!target){
-          if(toR===fromR+dir)return true;
-          if(fromR===startRow&&toR===fromR+2*dir&&!board[fromR+dir][fromF])return true;
-        }
-        if(df===1&&toR===fromR+dir&&target)return true;
-        return false;
-      }
+  const ff=F.indexOf(from[0]),fr=8-(+from[1]);
+  const tf=F.indexOf(to[0]),tr=8-(+to[1]);
+  if(!inB(ff,fr)||!inB(tf,tr))return false;
+  const p=board[fr][ff];
+  if(!p)return false;
+  if(p.w!==(turn==='w'))return false;
+  const target=board[tr][tf];
+  if(target&&target.w===p.w)return false;
+  const df=Math.abs(tf-ff),dr=Math.abs(tr-fr);
+  let ok=false;
+  switch(p.t){
+    case 'p':{const dir=p.w?-1:1,start=p.w?6:1;
+      if(ff===tf&&!target){if(tr===fr+dir)ok=true;if(fr===start&&tr===fr+2*dir&&!board[fr+dir][ff])ok=true;}
+      if(df===1&&tr===fr+dir&&target)ok=true;break;}
+    case 'n':ok=(df===1&&dr===2)||(df===2&&dr===1);break;
+    case 'k':ok=df<=1&&dr<=1;break;
+    case 'r':if(ff===tf||fr===tr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
+    case 'b':if(df===dr){const sf=tf>ff?1:-1,sr=tr>fr?1:-1;let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
+    case 'q':if(ff===tf||fr===tr||df===dr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
+  }
+  if(!ok)return false;
+  // 👇 lo nuevo: no permitir dejar tu rey en jaque
+  const test=clone(board);
+  test[tr][tf]=test[fr][ff];test[fr][ff]=null;
+  if(p.t==='p'&&(tr===0||tr===7))test[tr][tf]={t:'q',w:p.w};
+  const k=findKing(test,p.w);
+  if(k&&isAttacked(test,k[0],k[1],!p.w))return false;
+  return true;
+};
       case 'r':{
         if(fromF!==toF&&fromR!==toR)return false;
         const stepF=fromF===toF?0:(toF>fromF?1:-1);
@@ -203,25 +223,30 @@ const clearValidMoves=()=>{
   }catch(e){}
 };
 const tap=i=>{
-  try{
-    if(!i)return;
-    const f=F.indexOf(i[0]);
-    const r=8-(+i[1]);
-    if(f<0||f>7||r<0||r>7)return;
-    const piece=(board[r]&&board[r][f])||null;
-    if(!sel){
-      if(piece&&piece.w===(turn==='w')){
-        sel=i;
-        mark();
-        showValidMoves(i);
-      }
-    }else{
-      if(sel===i){
-        sel=null;
-        mark();
-        clearValidMoves();
-        return;
-      }
+  const f=F.indexOf(i[0]),r=8-(+i[1]);
+  if(!inB(f,r))return;
+  const piece=board[r]&&board[r][f];
+  if(!sel){
+    if(piece&&piece.w===(turn==='w')){sel=i;mark();showValidMoves(i);}
+    return;
+  }
+  if(sel===i){sel=null;mark();clearValidMoves();return;}
+  if(isValidMove(sel,i)){
+    const fromF=F.indexOf(sel[0]),fromR=8-(+sel[1]);
+    const moving=board[fromR][fromF];
+    const uci=sel+i;
+    history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn});
+    board[r][f]=moving;
+    board[fromR][fromF]=null;
+    if(moving.t==='p'&&(r===0||r===7))moving.t='q';   // 👈 coronación
+    turn=turn==='w'?'b':'w';
+    sel=null;mark();clearValidMoves();render();
+    if(window.AndroidJS)AndroidJS.onMove(uci);
+  }else{
+    if(piece&&piece.w===(turn==='w')){sel=i;mark();clearValidMoves();showValidMoves(i);}
+    else{sel=null;mark();clearValidMoves();}
+  }
+};
       if(isValidMove(sel,i)){
         const fromF=F.indexOf(sel[0]);
         const fromR=8-(+sel[1]);

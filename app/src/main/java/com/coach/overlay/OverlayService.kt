@@ -32,7 +32,6 @@ class OverlayService : Service() {
     private var miniButton: Button? = null
     private var wm: WindowManager? = null
     private var isMinimized = false
-    private var miniButton: Button? = null
 
     inner class JS {
         @JavascriptInterface
@@ -164,50 +163,6 @@ class OverlayService : Service() {
             wm?.addView(frame, params)
         } catch (e: Exception) {
             Log.e("COACH", "Error adding view", e)
-        }
-    }
-
-    private fun createMiniButton() {
-        val density = resources.displayMetrics.density
-        val btn = Button(this).apply {
-            text = "♟"
-            textSize = 24f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#7c3aed"))
-            setPadding(0, 0, 0, 0)
-            val size = (56 * density).toInt()
-            val params = FrameLayout.LayoutParams(size, size)
-            layoutParams = params
-            elevation = 8f
-            setOnClickListener {
-                toggleMinimize()
-            }
-        }
-        miniButton = btn
-
-        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            layoutType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 20
-            y = 200
-        }
-
-        try {
-            wm?.addView(btn, params)
-        } catch (e: Exception) {
-            Log.e("COACH", "Error adding mini button", e)
         }
     }
 

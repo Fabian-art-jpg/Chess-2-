@@ -33,7 +33,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(Color.parseColor("#0b0e14"))
-            setPadding(dp(24), dp(40), dp(24), dp(40))
+            setPadding(dp(24), dp(40), dp(24), dp(48))
         }
 
         val scroll = ScrollView(this).apply {
@@ -88,7 +88,7 @@ class MainActivity : Activity() {
                    "Mueve tus piezas y recibe al instante la evaluación de Stockfish, la mejor jugada con una flecha verde " +
                    "y la jugada humana con una flecha azul. Cada movimiento se clasifica como teórico, brillante, genial, " +
                    "mejor, excelente, bueno, imprecisión, error, error grave u omisión. Personaliza colores, bordes, " +
-                   "transparencia y neón desde la ventana de configuración del propio overlay."
+                   "transparencia y neón desde la ventana de configuración del overlay; todo se guarda automáticamente."
             textSize = 14f
             setTextColor(Color.parseColor("#e8ecf6"))
             setLineSpacing(dp(4).toFloat(), 1f)

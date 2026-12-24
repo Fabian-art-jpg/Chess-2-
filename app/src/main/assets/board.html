@@ -135,9 +135,17 @@ const applyOptions=()=>{
   }
   sfWorker.postMessage('isready');
 };
-const initStockfish=()=>{
+
+const initStockfishFromCode=()=>{
   try{
-    sfWorker=new Worker('stockfish.js');
+    const code=window.__stockfishCode;
+    if(!code||code.length<100){
+      document.getElementById('engine').textContent='Motor: stockfish.js no cargado';
+      return;
+    }
+    const blob=new Blob([code],{type:'application/javascript'});
+    const url=URL.createObjectURL(blob);
+    sfWorker=new Worker(url);
     sfWorker.onmessage=(e)=>{
       const line=(typeof e.data==='string')?e.data:(e.data&&e.data.data)||'';
       if(line==='uciok'){sfReady=true;applyOptions();document.getElementById('engine').textContent='Motor: Stockfish listo ✓';}
@@ -163,10 +171,11 @@ const initStockfish=()=>{
         if(bm){bestMoveArrow={from:bm.slice(0,2),to:bm.slice(2,4)};pickHuman();drawArrows();document.getElementById('engine').textContent=`Motor: Stockfish ✓ (d${settings.depth})`;}
       }
     };
-    sfWorker.onerror=()=>{document.getElementById('engine').textContent='Motor: error Worker';};
+    sfWorker.onerror=(e)=>{document.getElementById('engine').textContent='Motor: error Worker: '+(e.message||'');};
     sfWorker.postMessage('uci');
-  }catch(e){document.getElementById('engine').textContent='Motor: stockfish.js no encontrado';}
+  }catch(e){document.getElementById('engine').textContent='Motor: error: '+e.message;}
 };
+
 const doGo=()=>{
   sfWorker.postMessage('stop');
   sfWorker.postMessage('position fen '+getFen());
@@ -346,11 +355,11 @@ return{
     try{
       if(window.AndroidJS){try{const s=JSON.parse(AndroidJS.getSettings());if(s.sfDepth)settings.depth=s.sfDepth;if(s.personality)settings.mode=s.personality;if(s.maiaElo)settings.elo=s.maiaElo;}catch(e){}}
       parse(INITIAL_FEN);render();
-      initStockfish();
       initSettings();
       window.addEventListener('resize',drawArrows);
     }catch(e){console.error('init',e);}
   },
+  initStockfishFromCode,
   flip(){try{flipped=!flipped;render();}catch(e){}},
   undo(){
     try{

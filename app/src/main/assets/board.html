@@ -92,6 +92,7 @@ let bestMoveArrow=null,humanMoveArrow=null;
 let lastMoveFrom=null,lastMoveTo=null;
 let sfWorker=null,sfReady=false,pendingFen=null;
 let pvLines={};
+let analysisTimeout=null;
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 
@@ -144,11 +145,23 @@ const initStockfishFromCode=()=>{
       return;
     }
     const fileUrl='file://'+path;
+    console.log('Loading Stockfish from:', fileUrl);
     sfWorker=new Worker(fileUrl);
     sfWorker.onmessage=(e)=>{
       const line=(typeof e.data==='string')?e.data:(e.data&&e.data.data)||'';
-      if(line==='uciok'){sfReady=true;applyOptions();document.getElementById('engine').textContent='Motor: Stockfish listo ✓';}
-      if(line==='readyok'&&pendingFen){doGo();pendingFen=null;}
+      console.log('SF:', line);
+      if(line==='uciok'){
+        sfReady=true;
+        document.getElementById('engine').textContent='Motor: Stockfish listo ✓';
+        // Reenviar uci después de un momento
+        setTimeout(()=>{
+          sfWorker.postMessage('uci');
+        }, 100);
+      }
+      if(line==='readyok'&&pendingFen){
+        doGo();
+        pendingFen=null;
+      }
       if(line.startsWith('info')&&line.includes(' pv ')){
         const mp=(line.match(/multipv (\d+)/)||[])[1]||'1';
         const cp=(line.match(/score cp (-?\d+)/)||[])[1];
@@ -167,16 +180,38 @@ const initStockfishFromCode=()=>{
       }
       if(line.startsWith('bestmove')){
         const bm=(line.match(/bestmove ([a-h][1-8][a-h][1-8][qrbn]?)/)||[])[1];
-        if(bm){bestMoveArrow={from:bm.slice(0,2),to:bm.slice(2,4)};pickHuman();drawArrows();document.getElementById('engine').textContent=`Motor: Stockfish ✓ (d${settings.depth})`;}
+        if(bm){
+          bestMoveArrow={from:bm.slice(0,2),to:bm.slice(2,4)};
+          pickHuman();
+          drawArrows();
+          document.getElementById('engine').textContent=`Motor: Stockfish ✓ (d${settings.depth})`;
+          if(analysisTimeout){clearTimeout(analysisTimeout);analysisTimeout=null;}
+        }
       }
     };
-    sfWorker.onerror=(e)=>{document.getElementById('engine').textContent='Motor: error Worker: '+(e.message||'');};
+    sfWorker.onerror=(e)=>{
+      console.error('Worker error:', e);
+      document.getElementById('engine').textContent='Motor: error Worker: '+(e.message||'');
+    };
     sfWorker.postMessage('uci');
-  }catch(e){document.getElementById('engine').textContent='Motor: error: '+e.message;}
+    // Timeout por si no responde
+    setTimeout(()=>{
+      if(!sfReady){
+        document.getElementById('engine').textContent='Motor: timeout (no responde)';
+      }
+    }, 10000);
+  }catch(e){
+    console.error('Init error:', e);
+    document.getElementById('engine').textContent='Motor: error: '+e.message;
+  }
 };
 
 const doGo=()=>{
   if(!sfWorker)return;
+  if(analysisTimeout){clearTimeout(analysisTimeout);}
+  analysisTimeout=setTimeout(()=>{
+    document.getElementById('engine').textContent='Motor: timeout análisis';
+  }, 15000);
   sfWorker.postMessage('stop');
   sfWorker.postMessage('position fen '+getFen());
   sfWorker.postMessage('go depth '+settings.depth);
@@ -357,7 +392,6 @@ return{
       parse(INITIAL_FEN);render();
       initSettings();
       window.addEventListener('resize',drawArrows);
-      // Iniciar Stockfish después de que todo esté listo
       setTimeout(()=>{
         if(window.AndroidJS){
           const path=window.AndroidJS.getStockfishPath();

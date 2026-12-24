@@ -34,8 +34,11 @@ class OverlayService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val HOST = "coach.local"
         private val CDN_BASES = listOf(
-            "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/src/",
-            "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/"
+            "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2/",
+            "https://cdn.jsdelivr.net/npm/stockfish@19/",
+            "https://cdn.jsdelivr.net/npm/stockfish@19/src/",
+            "https://cdn.jsdelivr.net/npm/stockfish@latest/",
+            "https://cdn.jsdelivr.net/npm/stockfish@latest/src/"
         )
     }
 
@@ -63,6 +66,9 @@ class OverlayService : Service() {
             SettingsManager.setKey(this@OverlayService, key, value)
         }
         @JavascriptInterface fun getSfProgress(name: String): Int = progress[name] ?: -1
+        @JavascriptInterface fun sfFileReady(name: String): Boolean {
+            val f = File(sfDir(), name); return f.exists() && f.length() > 0
+        }
         @JavascriptInterface fun prefetchSf(name: String) {
             Thread {
                 val ok = try { ensureSf(name); true } catch (_: Exception) { false }
@@ -99,12 +105,15 @@ class OverlayService : Service() {
             if (out.exists() && out.length() > 0) return out
             var lastErr: Exception? = null
             for (base in CDN_BASES) {
+                var conn: HttpURLConnection? = null
                 try {
-                    val conn = URL(base + name).openConnection() as HttpURLConnection
+                    progress[name] = 0
+                    conn = URL(base + name).openConnection() as HttpURLConnection
                     conn.instanceFollowRedirects = true
                     conn.connectTimeout = 30000
-                    conn.readTimeout = 120000
+                    conn.readTimeout = 180000
                     conn.requestMethod = "GET"
+                    conn.setRequestProperty("User-Agent", "CoachLive/1.0")
                     val code = conn.responseCode
                     if (code != 200) { conn.disconnect(); continue }
                     val total = conn.contentLengthLong
@@ -118,14 +127,15 @@ class OverlayService : Service() {
                                 if (n <= 0) break
                                 output.write(buf, 0, n)
                                 done += n
-                                if (total > 0) progress[name] = ((done * 100) / total).toInt()
+                                if (total > 0) progress[name] = ((done * 100) / total).toInt().coerceIn(0, 99)
                             }
                         }
                     }
                     conn.disconnect()
                     if (tmp.length() > 0) { tmp.renameTo(out); progress[name] = 100; return out }
-                } catch (e: Exception) { lastErr = e }
+                } catch (e: Exception) { lastErr = e; try { conn?.disconnect() } catch (_: Exception) {} }
             }
+            progress[name] = -1
             throw lastErr ?: Exception("download failed: $name")
         }
     }
@@ -166,19 +176,14 @@ class OverlayService : Service() {
                     val path = uri.path ?: "/"
                     return try {
                         when {
-                            path == "/" || path == "/board.html" -> {
-                                val stream = assets.open("board.html")
-                                WebResourceResponse("text/html", "utf-8", stream)
-                            }
+                            path == "/" || path == "/board.html" ->
+                                WebResourceResponse("text/html", "utf-8", assets.open("board.html"))
                             path.startsWith("/sf/") -> {
                                 val name = path.removePrefix("/sf/")
                                 val f = ensureSf(name)
                                 WebResourceResponse(mimeFor(name), "utf-8", f.inputStream())
                             }
-                            else -> {
-                                val stream = assets.open(path.removePrefix("/"))
-                                WebResourceResponse(mimeFor(path), "utf-8", stream)
-                            }
+                            else -> WebResourceResponse(mimeFor(path), "utf-8", assets.open(path.removePrefix("/")))
                         }
                     } catch (e: Exception) {
                         Log.e("COACH", "intercept $path", e)

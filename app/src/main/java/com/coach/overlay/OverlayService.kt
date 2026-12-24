@@ -20,7 +20,6 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
-import java.io.File
 
 class OverlayService : Service() {
 
@@ -35,7 +34,6 @@ class OverlayService : Service() {
     private var wm: WindowManager? = null
     private var isMinimized = false
     private var mainParams: WindowManager.LayoutParams? = null
-    private var stockfishPath: String = ""
 
     inner class JS {
         @JavascriptInterface fun onMove(uci: String) { Log.d("COACH", "mov: $uci") }
@@ -54,13 +52,12 @@ class OverlayService : Service() {
             return """{"sfDepth":$sfDepth,"personality":"$personality","maiaElo":$maiaElo}"""
         }
         @JavascriptInterface fun saveSetting(key: String, value: String) {
-            when(key) {
-                "sfDepth" -> SettingsManager.setSfDepth(this@OverlayService, value.toInt())
+            when (key) {
+                "sfDepth" -> SettingsManager.setSfDepth(this@OverlayService, value.toIntOrNull() ?: 3)
                 "personality" -> SettingsManager.setPersonality(this@OverlayService, value)
-                "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toInt())
+                "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toIntOrNull() ?: 1500)
             }
         }
-        @JavascriptInterface fun getStockfishPath(): String = stockfishPath
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -69,29 +66,10 @@ class OverlayService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
-        copyStockfishToCache()
-    }
-
-    private fun copyStockfishToCache() {
-        try {
-            val cacheFile = File(cacheDir, "stockfish.js")
-            if (!cacheFile.exists() || cacheFile.length() == 0L) {
-                assets.open("stockfish.js").use { input ->
-                    cacheFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                Log.d("COACH", "Stockfish copied to cache: ${cacheFile.length()} bytes")
-            }
-            stockfishPath = cacheFile.absolutePath
-            Log.d("COACH", "Stockfish path: $stockfishPath")
-        } catch (e: Exception) {
-            Log.e("COACH", "Error copying stockfish.js", e)
-            stockfishPath = ""
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (container != null) return START_STICKY
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createMainView()
         return START_STICKY
@@ -99,12 +77,10 @@ class OverlayService : Service() {
 
     private fun createMainView() {
         val density = resources.displayMetrics.density
-        val width = (340 * density).toInt()
-        val height = (560 * density).toInt()
+        val width = (352 * density).toInt()
+        val height = (600 * density).toInt()
 
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0b0e14"))
-        }
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
         container = frame
 
         val webView = WebView(this).apply {
@@ -113,6 +89,9 @@ class OverlayService : Service() {
             settings.domStorageEnabled = true
             settings.allowUniversalAccessFromFileURLs = true
             settings.allowFileAccessFromFileURLs = true
+            settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
+            overScrollMode = WebView.OVER_SCROLL_NEVER
             webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(Color.TRANSPARENT)
@@ -124,29 +103,6 @@ class OverlayService : Service() {
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
 
-        val btnMinimize = Button(this).apply {
-            text = "−"; textSize = 18f; setTextColor(Color.BLACK)
-            setBackgroundColor(Color.parseColor("#fbbf24")); setPadding(0,0,0,0)
-            val size = (36 * density).toInt()
-            layoutParams = FrameLayout.LayoutParams(size, size).apply {
-                gravity = Gravity.TOP or Gravity.END
-                marginEnd = (8 * density).toInt(); topMargin = (8 * density).toInt()
-            }
-            setOnClickListener { toggleMinimize() }
-        }
-        val btnClose = Button(this).apply {
-            text = "✕"; textSize = 18f; setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#ef4444")); setPadding(0,0,0,0)
-            val size = (36 * density).toInt()
-            layoutParams = FrameLayout.LayoutParams(size, size).apply {
-                gravity = Gravity.TOP or Gravity.END
-                marginEnd = (50 * density).toInt(); topMargin = (8 * density).toInt()
-            }
-            setOnClickListener { stopSelf() }
-        }
-        frame.addView(btnMinimize)
-        frame.addView(btnClose)
-
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
@@ -156,7 +112,7 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 20; y = 200 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 12; y = 140 }
         mainParams = params
 
         try { wm?.addView(frame, params) } catch (e: Exception) { Log.e("COACH", "add view", e) }
@@ -167,12 +123,11 @@ class OverlayService : Service() {
         val size = (56 * density).toInt()
         val btn = Button(this).apply {
             text = "♟"; textSize = 24f; setTextColor(Color.WHITE)
-            setPadding(0,0,0,0)
-            val bg = GradientDrawable().apply {
+            setPadding(0, 0, 0, 0)
+            background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#7c3aed"))
             }
-            background = bg
             elevation = 8f
             layoutParams = FrameLayout.LayoutParams(size, size)
         }
@@ -180,8 +135,7 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(
-            size, size,
-            layoutType,
+            size, size, layoutType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = 20; y = 200 }
@@ -194,18 +148,13 @@ class OverlayService : Service() {
                     startX = params.x; startY = params.y; moved = false; true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - initX
-                    val dy = event.rawY - initY
+                    val dx = event.rawX - initX; val dy = event.rawY - initY
                     if (Math.abs(dx) > 10 * density || Math.abs(dy) > 10 * density) moved = true
-                    params.x = startX + dx.toInt()
-                    params.y = startY + dy.toInt()
+                    params.x = startX + dx.toInt(); params.y = startY + dy.toInt()
                     try { wm?.updateViewLayout(v, params) } catch (_: Exception) {}
                     true
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) toggleMinimize()
-                    true
-                }
+                MotionEvent.ACTION_UP -> { if (!moved) toggleMinimize(); true }
                 else -> false
             }
         }
@@ -232,6 +181,7 @@ class OverlayService : Service() {
         super.onDestroy()
         try { container?.let { wm?.removeView(it) } } catch (_: Exception) {}
         try { miniButton?.let { wm?.removeView(it) } } catch (_: Exception) {}
+        web?.destroy()
         container = null; web = null; miniButton = null
     }
 

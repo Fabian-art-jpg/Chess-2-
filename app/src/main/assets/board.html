@@ -18,7 +18,6 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 .sq.sel{outline:3px solid rgba(39,201,63,1);outline-offset:-3px;z-index:3}
 .sq.valid{outline:3px solid rgba(120,220,140,.9);outline-offset:-3px;z-index:2}
 .sq.capture{outline:3px solid rgba(232,67,58,.95);outline-offset:-3px;z-index:2}
-/* Iconos de clasificación estilo chess.com */
 .sq .icon{position:absolute;top:2px;right:2px;font-size:14px;font-weight:bold;z-index:5;pointer-events:none;text-shadow:0 0 2px #000,0 0 2px #000}
 .icon-best{color:#27c93f}
 .icon-inaccuracy{color:#f2d33f}
@@ -36,10 +35,23 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 #btn-minimize{background:#fbbf24;color:#000}
 #btn-close{background:#ef4444;color:#fff}
 #btn-minimize:active,#btn-close:active{opacity:0.7}
+/* Panel de configuración */
+#settings-panel{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(11,14,20,0.98);z-index:200;display:none;flex-direction:column;padding:20px;overflow-y:auto}
+#settings-panel.active{display:flex}
+#settings-panel h3{color:#a78bfa;font-size:18px;margin-bottom:15px}
+.setting-group{margin-bottom:20px}
+.setting-group label{color:#7dd3fc;font-size:14px;display:block;margin-bottom:8px}
+.setting-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.setting-row label{color:#ddd;font-size:13px;flex:1}
+.setting-row input[type="range"]{flex:2}
+.setting-row select{flex:2;background:#1e293b;color:#ddd;border:1px solid #a78bfa;padding:5px;border-radius:4px}
+.setting-row input[type="checkbox"]{width:20px;height:20px}
+#close-settings{background:#ef4444;color:#fff;border:none;padding:12px;border-radius:6px;font-size:14px;margin-top:10px}
 </style>
 </head>
 <body>
 <div id="window-controls">
+  <button id="btn-settings" title="Configuración">⚙</button>
   <button id="btn-minimize" title="Minimizar">−</button>
   <button id="btn-close" title="Cerrar">✕</button>
 </div>
@@ -55,6 +67,45 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
   <button id="btn-flip">Girar</button>
   <button id="btn-reset">Reiniciar</button>
 </div>
+
+<!-- Panel de configuración -->
+<div id="settings-panel">
+  <h3>⚙️ Configuración</h3>
+  <div class="setting-group">
+    <label>🤖 Stockfish</label>
+    <div class="setting-row">
+      <label>Activar</label>
+      <input type="checkbox" id="sf-enabled">
+    </div>
+    <div class="setting-row">
+      <label>Profundidad: <span id="sf-depth-val">18</span></label>
+      <input type="range" id="sf-depth" min="1" max="30" value="18">
+    </div>
+    <div class="setting-row">
+      <label>Modo</label>
+      <select id="sf-mode">
+        <option value="after_move">Después de jugada</option>
+        <option value="continuous">Análisis continuo</option>
+      </select>
+    </div>
+  </div>
+  <div class="setting-group">
+    <label>🧠 Maia</label>
+    <div class="setting-row">
+      <label>Modo</label>
+      <select id="maia-mode">
+        <option value="online">Internet (Lichess)</option>
+        <option value="local">Local (descargado)</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>ELO: <span id="maia-elo-val">1500</span></label>
+      <input type="range" id="maia-elo" min="1000" max="2000" value="1500" step="50">
+    </div>
+  </div>
+  <button id="close-settings">Cerrar</button>
+</div>
+
 <script>
 const CoachBoard=(()=>{
 const F='abcdefgh';
@@ -63,9 +114,9 @@ const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w',epTarget=null;
 let castling={wK:true,wQ:true,bK:true,bQ:true};
 let settings={sfEnabled:true,sfDepth:18,sfMode:'after_move',maiaMode:'online',maiaElo:1500};
-let currentEval=0; // en centipeones, positivo = blancas mejor
-let lastMoveClassification=null; // {from,to,icon}
-let bestMoveArrow=null; // {from,to}
+let currentEval=0;
+let lastMoveClassification=null;
+let bestMoveArrow=null;
 let sfWorker=null;
 let sfReady=false;
 let pendingFen=null;
@@ -74,10 +125,7 @@ const id=(f,r)=>F[f]+(8-r);
 
 const inB=(f,r)=>f>=0&&f<8&&r>=0&&r<8;
 const clone=b=>b.map(row=>row.map(p=>p?{t:p.t,w:p.w}:null));
-const findKing=(b,white)=>{
-  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(p&&p.t==='k'&&p.w===white)return[f,r];}
-  return null;
-};
+const findKing=(b,white)=>{for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(p&&p.t==='k'&&p.w===white)return[f,r];}return null;};
 const isAttacked=(b,f,r,byWhite)=>{
   const pr=byWhite?r+1:r-1;
   for(const df of[-1,1]){const nf=f+df;if(inB(nf,pr)){const p=b[pr][nf];if(p&&p.w===byWhite&&p.t==='p')return true;}}
@@ -101,38 +149,40 @@ const canCastle=(white,long)=>{
   return true;
 };
 
-// ===== STOCKFISH =====
+// ===== STOCKFISH (Blob URL para WebView) =====
 const initStockfish=()=>{
   try{
-    sfWorker=new Worker('stockfish.js');
-    sfWorker.onmessage=(e)=>{
-      const line=e.data;
-      if(line==='uciok'){sfReady=true;document.getElementById('engine').textContent='Motor: Stockfish listo';}
-      if(line==='readyok'&&pendingFen){analyzePosition(pendingFen);pendingFen=null;}
-      if(line.startsWith('info')&&line.includes('score')&&line.includes('pv')){
-        const scoreMatch=line.match(/score cp (-?\d+)/);
-        const mateMatch=line.match(/score mate (-?\d+)/);
-        const pvMatch=line.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/);
-        if(scoreMatch){
-          let cp=parseInt(scoreMatch[1]);
-          if(turn==='b')cp=-cp;
-          currentEval=cp;
-          const evalStr=mateMatch?`M${mateMatch[1]}`:(cp/100).toFixed(2);
-          document.getElementById('eval').textContent=`Eval: ${cp>0?'+':''}${evalStr}`;
+    fetch('stockfish.js').then(r=>r.text()).then(code=>{
+      const blob=new Blob([code],{type:'application/javascript'});
+      const url=URL.createObjectURL(blob);
+      sfWorker=new Worker(url);
+      sfWorker.onmessage=(e)=>{
+        const line=e.data;
+        if(line==='uciok'){sfReady=true;document.getElementById('engine').textContent='Motor: Stockfish listo';}
+        if(line==='readyok'&&pendingFen){analyzePosition(pendingFen);pendingFen=null;}
+        if(line.startsWith('info')&&line.includes('score')&&line.includes('pv')){
+          const scoreMatch=line.match(/score cp (-?\d+)/);
+          const mateMatch=line.match(/score mate (-?\d+)/);
+          const pvMatch=line.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/);
+          if(scoreMatch){
+            let cp=parseInt(scoreMatch[1]);
+            if(turn==='b')cp=-cp;
+            currentEval=cp;
+            const evalStr=mateMatch?`M${mateMatch[1]}`:(cp/100).toFixed(2);
+            document.getElementById('eval').textContent=`Eval: ${cp>0?'+':''}${evalStr}`;
+          }
+          if(pvMatch&&settings.sfEnabled){
+            const move=pvMatch[1];
+            bestMoveArrow={from:move.slice(0,2),to:move.slice(2,4)};
+            drawArrows();
+          }
         }
-        if(pvMatch&&settings.sfEnabled){
-          const move=pvMatch[1];
-          bestMoveArrow={from:move.slice(0,2),to:move.slice(2,4)};
-          drawArrows();
-        }
-      }
-    };
-    sfWorker.onerror=(e)=>{document.getElementById('engine').textContent='Motor: error al cargar';};
-    sfWorker.postMessage('uci');
-    sfWorker.postMessage('isready');
-  }catch(e){
-    document.getElementById('engine').textContent='Motor: no disponible';
-  }
+      };
+      sfWorker.onerror=(e)=>{document.getElementById('engine').textContent='Motor: error al cargar';};
+      sfWorker.postMessage('uci');
+      sfWorker.postMessage('isready');
+    }).catch(e=>{document.getElementById('engine').textContent='Motor: no disponible';});
+  }catch(e){document.getElementById('engine').textContent='Motor: no disponible';}
 };
 const analyzePosition=(fen)=>{
   if(!sfWorker||!settings.sfEnabled)return;
@@ -217,10 +267,8 @@ const tap=i=>{
       if(f===0&&r===7)castling.wQ=false;if(f===7&&r===7)castling.wK=false;if(f===0&&r===0)castling.bQ=false;if(f===7&&r===0)castling.bK=false;
       turn=turn==='w'?'b':'w';sel=null;render();
       if(window.AndroidJS)AndroidJS.onMove(uci);
-      // Analizar nueva posición
       const newFen=getFen();
       analyzePosition(newFen);
-      // Clasificar jugada anterior
       setTimeout(()=>{
         const isBest=bestMoveArrow&&bestMoveArrow.from===sel&&bestMoveArrow.to===i;
         const cls=classifyMove(prevEval,currentEval,isBest);
@@ -255,17 +303,42 @@ const drawArrows=()=>{
 };
 const clr=()=>{try{document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','good','inaccuracy','mistake','blunder'));document.querySelectorAll('.icon').forEach(el=>el.remove());}catch(e){}};
 
+// ===== PANEL DE CONFIGURACIÓN =====
+const initSettings=()=>{
+  const panel=document.getElementById('settings-panel');
+  const sfEnabled=document.getElementById('sf-enabled');
+  const sfDepth=document.getElementById('sf-depth');
+  const sfDepthVal=document.getElementById('sf-depth-val');
+  const sfMode=document.getElementById('sf-mode');
+  const maiaMode=document.getElementById('maia-mode');
+  const maiaElo=document.getElementById('maia-elo');
+  const maiaEloVal=document.getElementById('maia-elo-val');
+  const closeBtn=document.getElementById('close-settings');
+  
+  sfEnabled.checked=settings.sfEnabled;
+  sfDepth.value=settings.sfDepth;
+  sfDepthVal.textContent=settings.sfDepth;
+  sfMode.value=settings.sfMode;
+  maiaMode.value=settings.maiaMode;
+  maiaElo.value=settings.maiaElo;
+  maiaEloVal.textContent=settings.maiaElo;
+  
+  sfEnabled.addEventListener('change',()=>{settings.sfEnabled=sfEnabled.checked;});
+  sfDepth.addEventListener('input',()=>{settings.sfDepth=parseInt(sfDepth.value);sfDepthVal.textContent=sfDepth.value;});
+  sfMode.addEventListener('change',()=>{settings.sfMode=sfMode.value;});
+  maiaMode.addEventListener('change',()=>{settings.maiaMode=maiaMode.value;});
+  maiaElo.addEventListener('input',()=>{settings.maiaElo=parseInt(maiaElo.value);maiaEloVal.textContent=maiaElo.value;});
+  closeBtn.addEventListener('click',()=>{panel.classList.remove('active');});
+  
+  document.getElementById('btn-settings').addEventListener('click',()=>{panel.classList.add('active');});
+};
+
 return{
   init(){
     try{
-      if(window.AndroidJS){
-        try{
-          const s=JSON.parse(AndroidJS.getSettings());
-          settings={...settings,...s};
-        }catch(e){}
-      }
       parse(INITIAL_FEN);render();
       initStockfish();
+      initSettings();
       window.addEventListener('resize',drawArrows);
     }catch(e){console.error('init',e);}
   },

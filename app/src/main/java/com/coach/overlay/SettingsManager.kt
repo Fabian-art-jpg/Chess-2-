@@ -36,13 +36,13 @@ object SettingsManager {
         return v.toString().ifEmpty { d }
     }
 
-    fun getSfDepth(ctx: Context) = getInt(ctx, "depth", 12)
+    fun getSfDepth(ctx: Context) = getInt(ctx, "depth", 14)
     fun setSfDepth(ctx: Context, v: Int) = setKey(ctx, "depth", v.toString())
     fun getPersonality(ctx: Context) = getStr(ctx, "mode", "normal")
     fun setPersonality(ctx: Context, v: String) = setKey(ctx, "mode", v)
     fun getMaiaElo(ctx: Context) = getInt(ctx, "elo", 1500)
     fun setMaiaElo(ctx: Context, v: Int) = setKey(ctx, "elo", v.toString())
-    fun getEngine(ctx: Context) = getStr(ctx, "engine", "lite")
+    fun getEngine(ctx: Context) = getStr(ctx, "engine", "full")
     fun setEngine(ctx: Context, v: String) = setKey(ctx, "engine", v)
 
     fun isSfEnabled(ctx: Context) = getBool(ctx, "sfEnabled", true)

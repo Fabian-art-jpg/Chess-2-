@@ -23,7 +23,21 @@ object SettingsManager {
     const val DEFAULT_MAIA_MODE = "online"
     const val DEFAULT_MAIA_ELO = 1500
     const val DEFAULT_MAIA_DOWNLOADED = false
+
+    const val KEY_SF_ANALYSIS = "sf_analysis"
+    const val KEY_SF_DOWNLOADED = "sf_downloaded"
+    const val DEFAULT_SF_ANALYSIS = "after_move"
+    const val DEFAULT_SF_DOWNLOADED = false
     
+    fun getSfAnalysis(context: Context): String =
+        prefs(context).getString(KEY_SF_ANALYSIS, DEFAULT_SF_ANALYSIS) ?: DEFAULT_SF_ANALYSIS
+    fun setSfAnalysis(context: Context, mode: String) =
+        prefs(context).edit().putString(KEY_SF_ANALYSIS, mode).apply()
+    
+    fun isSfDownloaded(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SF_DOWNLOADED, DEFAULT_SF_DOWNLOADED)
+    fun setSfDownloaded(context: Context, downloaded: Boolean) =
+        prefs(context).edit().putBoolean(KEY_SF_DOWNLOADED, downloaded).apply()
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     

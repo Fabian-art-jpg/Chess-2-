@@ -20,6 +20,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
+import java.io.File
 
 class OverlayService : Service() {
 
@@ -35,7 +36,7 @@ class OverlayService : Service() {
     private var isMinimized = false
     private var mainParams: WindowManager.LayoutParams? = null
 
-inner class JS {
+    inner class JS {
         @JavascriptInterface fun onMove(uci: String) { Log.d("COACH", "mov: $uci") }
         @JavascriptInterface fun onUndo() { Log.d("COACH", "undo") }
         @JavascriptInterface fun onReset() { Log.d("COACH", "reset") }
@@ -122,13 +123,12 @@ inner class JS {
         }
         container = frame
 
-val webView = WebView(this).apply {
+        val webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = true
             settings.domStorageEnabled = true
             settings.allowUniversalAccessFromFileURLs = true
             settings.allowFileAccessFromFileURLs = true
-            settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(Color.TRANSPARENT)
@@ -160,7 +160,6 @@ val webView = WebView(this).apply {
             }
             setOnClickListener { stopSelf() }
         }
-    
         frame.addView(btnMinimize)
         frame.addView(btnClose)
 
@@ -185,7 +184,6 @@ val webView = WebView(this).apply {
         val btn = Button(this).apply {
             text = "♟"; textSize = 24f; setTextColor(Color.WHITE)
             setPadding(0,0,0,0)
-            // fondo redondo (círculo)
             val bg = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#7c3aed"))

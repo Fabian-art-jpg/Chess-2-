@@ -46,15 +46,16 @@ class OverlayService : Service() {
         @JavascriptInterface fun onClose() {
             android.os.Handler(android.os.Looper.getMainLooper()).post { stopSelf() }
         }
-        @JavascriptInterface fun getSettings(): String {
-            val sfEnabled = SettingsManager.isSfEnabled(this@OverlayService)
-            val sfMode = SettingsManager.getSfMode(this@OverlayService)
-            val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
-            val sfAnalysis = SettingsManager.getSfAnalysis(this@OverlayService)
-            val maiaMode = SettingsManager.getMaiaMode(this@OverlayService)
-            val maiaElo = SettingsManager.getMaiaElo(this@OverlayService)
-            return """{"sfEnabled":$sfEnabled,"sfMode":"$sfMode","sfDepth":$sfDepth,"sfAnalysis":"$sfAnalysis","maiaMode":"$maiaMode","maiaElo":$maiaElo}"""
-        }
+@JavascriptInterface fun getSettings(): String {
+    val sfEnabled = SettingsManager.isSfEnabled(this@OverlayService)
+    val sfMode = SettingsManager.getSfMode(this@OverlayService)
+    val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
+    val sfAnalysis = SettingsManager.getSfAnalysis(this@OverlayService)
+    val maiaMode = SettingsManager.getMaiaMode(this@OverlayService)
+    val maiaElo = SettingsManager.getMaiaElo(this@OverlayService)
+    val personality = SettingsManager.getPersonality(this@OverlayService)
+    return """{"sfEnabled":$sfEnabled,"sfMode":"$sfMode","sfDepth":$sfDepth,"sfAnalysis":"$sfAnalysis","maiaMode":"$maiaMode","maiaElo":$maiaElo,"personality":"$personality"}"""
+}
         @JavascriptInterface fun saveSetting(key: String, value: String) {
             when(key) {
                 "sfEnabled" -> SettingsManager.setSfEnabled(this@OverlayService, value.toBoolean())

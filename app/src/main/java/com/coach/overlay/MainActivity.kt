@@ -4,13 +4,14 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,6 +24,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#0b0e14")))
 
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -31,14 +33,16 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(Color.parseColor("#0b0e14"))
-            setPadding(dp(24), dp(48), dp(24), dp(32))
+            setPadding(dp(24), dp(40), dp(24), dp(40))
         }
 
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            setBackgroundColor(Color.parseColor("#0b0e14"))
             addView(root, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
 
@@ -53,7 +57,7 @@ class MainActivity : Activity() {
                 orientation = GradientDrawable.Orientation.TL_BR
             }
             val s = dp(72)
-            layoutParams = LinearLayout.LayoutParams(s, s).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(20) }
+            layoutParams = LinearLayout.LayoutParams(s, s).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(18) }
         }
         root.addView(badge)
 
@@ -66,7 +70,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(title, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val subtitle = TextView(this).apply {
             text = "TU ENTRENADOR DE AJEDREZ FLOTANTE"
@@ -74,16 +78,17 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#9aa7c4"))
             letterSpacing = 0.22f
             gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(24))
+            setPadding(0, dp(6), 0, dp(22))
         }
         root.addView(subtitle, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val welcome = TextView(this).apply {
             text = "¡Bienvenido! Coach Live coloca un tablero de ajedrez flotante sobre cualquier app. " +
-                   "Mueve tus piezas y recibe al instante la evaluación de Stockfish, la mejor jugada con una flecha verde, " +
-                   "la jugada humana con una flecha azul, y la clasificación de cada movimiento (mejor, imprecisión, error o blunder). " +
-                   "Personaliza colores, bordes, transparencia y neón desde el propio overlay."
+                   "Mueve tus piezas y recibe al instante la evaluación de Stockfish, la mejor jugada con una flecha verde " +
+                   "y la jugada humana con una flecha azul. Cada movimiento se clasifica como teórico, brillante, genial, " +
+                   "mejor, excelente, bueno, imprecisión, error, error grave u omisión. Personaliza colores, bordes, " +
+                   "transparencia y neón desde la ventana de configuración del propio overlay."
             textSize = 14f
             setTextColor(Color.parseColor("#e8ecf6"))
             setLineSpacing(dp(4).toFloat(), 1f)
@@ -96,7 +101,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         root.addView(welcome, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(28) })
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(24) })
 
         val start = Button(this).apply {
             text = "▶  INICIAR OVERLAY"
@@ -112,7 +117,7 @@ class MainActivity : Activity() {
             setOnClickListener { launchOverlay() }
         }
         root.addView(start, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val hint = TextView(this).apply {
             text = "Se requiere permiso de “mostrar sobre otras apps”. Si el sistema lo pide, concédelo y vuelve a pulsar el botón."
@@ -122,9 +127,10 @@ class MainActivity : Activity() {
             setPadding(0, dp(16), 0, 0)
         }
         root.addView(hint, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        setContentView(scroll)
+        setContentView(scroll, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     private fun launchOverlay() {

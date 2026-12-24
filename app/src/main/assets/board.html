@@ -51,7 +51,7 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 <h2>♟ COACH LIVE — TABLERO</h2>
 <div id="wrap"><div id="board"></div><svg id="arrows"></svg></div>
 <div id="status"><span id="turn">Turno: Blancas</span><span id="eval">Eval: 0.00</span></div>
-<div id="engine">Motor: cargando Stockfish...</div>
+<div id="engine">Motor: iniciando...</div>
 <div id="controls">
   <button id="btn-undo">Deshacer</button>
   <button id="btn-flip">Girar</button>
@@ -61,8 +61,7 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 <div id="settings-panel">
   <h3>⚙️ Configuración</h3>
   <div class="setting-group">
-    <label>🤖 Stockfish</label>
-    <div class="setting-row"><label>Profundidad: <span id="depth-val">15</span></label><input type="range" id="depth" min="1" max="24" value="15"></div>
+    <label>🤖 Stockfish (servidor, nivel GM)</label>
     <div class="setting-row"><label>Modo</label>
       <select id="mode">
         <option value="normal">Normal</option>
@@ -71,9 +70,10 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
         <option value="theoretical">Teórico</option>
       </select>
     </div>
+    <div class="setting-row" style="font-size:11px;color:#7dd3fc"><label>🟢 motor (GM) &nbsp; 🔵 humano (según ELO+modo)</label></div>
   </div>
   <div class="setting-group">
-    <label>🧠 Fuerza / ELO (flecha azul humana)</label>
+    <label>🧠 Fuerza / ELO (flecha azul)</label>
     <div class="setting-row"><label>ELO: <span id="elo-val">1500</span></label><input type="range" id="elo" min="800" max="2800" step="50" value="1500"></div>
   </div>
   <button id="close-settings">Cerrar</button>
@@ -86,13 +86,12 @@ const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let board=[],sel=null,flipped=false,history=[],turn='w',epTarget=null;
 let castling={wK:true,wQ:true,bK:true,bQ:true};
-let settings={depth:15,mode:'normal',elo:1500};
+let settings={mode:'normal',elo:1500};
 let currentEval=0;
 let bestMoveArrow=null,humanMoveArrow=null;
 let lastMoveFrom=null,lastMoveTo=null;
-let sfWorker=null,sfReady=false,pendingFen=null;
 let pvLines={};
-let analysisTimeout=null;
+let reqToken=0;
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 
@@ -122,120 +121,58 @@ const canCastle=(b,white,long,cr)=>{
   return true;
 };
 
-const eloToSkill=(elo)=>Math.max(0,Math.min(20,Math.round((elo-800)/100)));
-const applyOptions=()=>{
-  if(!sfWorker)return;
-  sfWorker.postMessage('setoption name MultiPV value 5');
-  if(settings.elo<2800){
-    sfWorker.postMessage('setoption name UCI_LimitStrength value true');
-    sfWorker.postMessage('setoption name UCI_Elo value '+Math.max(1320,Math.min(2800,settings.elo)));
-    sfWorker.postMessage('setoption name Skill Level value '+eloToSkill(settings.elo));
-  }else{
-    sfWorker.postMessage('setoption name UCI_LimitStrength value false');
-    sfWorker.postMessage('setoption name Skill Level value 20');
-  }
-  sfWorker.postMessage('isready');
-};
-
-const initStockfishFromCode=()=>{
-  try{
-    const path=window.AndroidJS?window.AndroidJS.getStockfishPath():'';
-    if(!path||path.length<10){
-      document.getElementById('engine').textContent='Motor: ruta vacía';
+// ===== MOTOR: LICHESS CLOUD-EVAL (Stockfish GM, estable) =====
+const analyzeLichess=()=>{
+  const myToken=++reqToken;
+  document.getElementById('engine').textContent='Motor: analizando (Stockfish GM)...';
+  const url='https://lichess.org/api/cloud-eval?fen='+encodeURIComponent(getFen())+'&multiPv=3';
+  fetch(url).then(r=>r.json()).then(data=>{
+    if(myToken!==reqToken)return; // respuesta obsoleta
+    const pvs=data&&data.pvs;
+    if(!pvs||!pvs.length){
+      document.getElementById('engine').textContent='Motor: posición sin análisis (siguiente jugada)';
+      document.getElementById('eval').textContent='Eval: --';
       return;
     }
-    const fileUrl='file://'+path;
-    console.log('Loading Stockfish from:', fileUrl);
-    sfWorker=new Worker(fileUrl);
-    sfWorker.onmessage=(e)=>{
-      const line=(typeof e.data==='string')?e.data:(e.data&&e.data.data)||'';
-      console.log('SF:', line);
-      if(line==='uciok'){
-        sfReady=true;
-        document.getElementById('engine').textContent='Motor: Stockfish listo ✓';
-        // Reenviar uci después de un momento
-        setTimeout(()=>{
-          sfWorker.postMessage('uci');
-        }, 100);
+    pvLines={};
+    pvs.forEach((pv,i)=>{
+      const first=(pv.moves||'').trim().split(' ')[0];
+      if(first&&first.length>=4){
+        let cp=pv.cp; let mt=pv.mate;
+        // cloud-eval da cp/mate desde el bando que mueve
+        if(turn==='b'){if(cp!=null)cp=-cp; if(mt!=null)mt=-mt;}
+        pvLines[String(i+1)]={move:{from:first.slice(0,2),to:first.slice(2,4)},cp:cp,mate:mt};
       }
-      if(line==='readyok'&&pendingFen){
-        doGo();
-        pendingFen=null;
-      }
-      if(line.startsWith('info')&&line.includes(' pv ')){
-        const mp=(line.match(/multipv (\d+)/)||[])[1]||'1';
-        const cp=(line.match(/score cp (-?\d+)/)||[])[1];
-        const mt=(line.match(/score mate (-?\d+)/)||[])[1];
-        const pv=(line.match(/ pv (.+)$/)||[])[1];
-        if(pv){
-          const first=pv.trim().split(' ')[0];
-          if(first&&first.length>=4){
-            pvLines[mp]={move:{from:first.slice(0,2),to:first.slice(2,4)},cp:cp?parseInt(cp):null,mate:mt?parseInt(mt):null};
-            if(mp==='1'){
-              if(cp!==null){let v=parseInt(cp);if(turn==='b')v=-v;currentEval=v;document.getElementById('eval').textContent=`Eval: ${v>0?'+':''}${(v/100).toFixed(2)}`;}
-              else if(mt!==null){currentEval=mt>0?90000:-90000;document.getElementById('eval').textContent=`Eval: M${Math.abs(mt)}`;}
-            }
-          }
-        }
-      }
-      if(line.startsWith('bestmove')){
-        const bm=(line.match(/bestmove ([a-h][1-8][a-h][1-8][qrbn]?)/)||[])[1];
-        if(bm){
-          bestMoveArrow={from:bm.slice(0,2),to:bm.slice(2,4)};
-          pickHuman();
-          drawArrows();
-          document.getElementById('engine').textContent=`Motor: Stockfish ✓ (d${settings.depth})`;
-          if(analysisTimeout){clearTimeout(analysisTimeout);analysisTimeout=null;}
-        }
-      }
-    };
-    sfWorker.onerror=(e)=>{
-      console.error('Worker error:', e);
-      document.getElementById('engine').textContent='Motor: error Worker: '+(e.message||'');
-    };
-    sfWorker.postMessage('uci');
-    // Timeout por si no responde
-    setTimeout(()=>{
-      if(!sfReady){
-        document.getElementById('engine').textContent='Motor: timeout (no responde)';
-      }
-    }, 10000);
-  }catch(e){
-    console.error('Init error:', e);
-    document.getElementById('engine').textContent='Motor: error: '+e.message;
-  }
+    });
+    const top=pvLines['1'];
+    if(top){
+      if(top.mate!=null){currentEval=top.mate>0?90000:-90000;document.getElementById('eval').textContent=`Eval: M${Math.abs(top.mate)}`;}
+      else if(top.cp!=null){currentEval=top.cp;const v=top.cp;document.getElementById('eval').textContent=`Eval: ${v>0?'+':''}${(v/100).toFixed(2)}`;}
+      else {document.getElementById('eval').textContent='Eval: --';}
+      bestMoveArrow=top.move;
+    }else{bestMoveArrow=null;}
+    pickHuman();
+    drawArrows();
+    document.getElementById('engine').textContent='Motor: Stockfish GM ✓';
+  }).catch(e=>{
+    if(myToken!==reqToken)return;
+    document.getElementById('engine').textContent='Motor: sin conexión / error';
+  });
 };
+const analyzePosition=()=>{analyzeLichess();};
 
-const doGo=()=>{
-  if(!sfWorker)return;
-  if(analysisTimeout){clearTimeout(analysisTimeout);}
-  analysisTimeout=setTimeout(()=>{
-    document.getElementById('engine').textContent='Motor: timeout análisis';
-  }, 15000);
-  sfWorker.postMessage('stop');
-  sfWorker.postMessage('position fen '+getFen());
-  sfWorker.postMessage('go depth '+settings.depth);
-};
-const analyzePosition=()=>{
-  if(!sfWorker){document.getElementById('engine').textContent='Motor: no iniciado';return;}
-  pvLines={};
-  document.getElementById('engine').textContent='Motor: analizando...';
-  if(!sfReady){pendingFen=getFen();return;}
-  doGo();
-};
-
+// ===== FLECHA AZUL (humano según ELO + modo) =====
 const isCaptureMove=(m)=>{const tf=F.indexOf(m.to[0]),tr=8-(+m.to[1]);const t=board[tr]&&board[tr][tf];return !!(t&&t.w!==(turn==='w'))||(epTarget===m.to);};
 const isDevMove=(m)=>{const ff=F.indexOf(m.from[0]),fr=8-(+m.from[1]);const p=board[fr]&&board[fr][ff];return p&&(p.t==='n'||p.t==='b');};
-const isCenterPawn=(m)=>{const ff=F.indexOf(m.from[0]);const tf=F.indexOf(m.to[0]);return (m.piece==='p'||(board[8-(+m.from[1])]&&board[8-(+m.from[1])][ff]&&board[8-(+m.from[1])][ff].t==='p'))&&(tf>=2&&tf<=5);};
+const isCenterPawn=(m)=>{const ff=F.indexOf(m.from[0]);const tf=F.indexOf(m.to[0]);const p=board[8-(+m.from[1])]&&board[8-(+m.from[1])][ff];return p&&p.t==='p'&&(tf>=2&&tf<=5);};
 const pickHuman=()=>{
   const keys=Object.keys(pvLines).map(Number).sort((a,b)=>a-b);
   if(!keys.length){humanMoveArrow=null;return;}
   const base=pvLines[keys[0]].move;
   if(settings.elo>=2400){humanMoveArrow=base;return;}
   const noise=(2800-settings.elo)/2800;
-  let candidates=keys.map(k=>pvLines[k].move);
-  let scored=candidates.map(mv=>{
-    let s=0;
+  let scored=keys.map(k=>{
+    const mv=pvLines[k].move; let s=0;
     if(settings.mode==='aggressive'){if(isCaptureMove(mv))s+=3;if(isDevMove(mv))s+=0.5;}
     else if(settings.mode==='positional'){if(isCenterPawn(mv))s+=2;if(isDevMove(mv))s+=1.5;if(isCaptureMove(mv))s+=0.3;}
     else if(settings.mode==='theoretical'){const book=['e2e4','d2d4','g1f3','c2c4','e7e5','d7d5','g8f6','c7c5','e7e6','c7c6'];if(book.includes(mv.from+mv.to))s+=4;if(isDevMove(mv))s+=1.5;}
@@ -333,11 +270,12 @@ const tap=i=>{
       lastMoveFrom=sel;lastMoveTo=i;
       turn=turn==='w'?'b':'w';sel=null;render();
       if(window.AndroidJS)AndroidJS.onMove(uci);
+      // clasificar la jugada que ACABA de hacer el rival comparando prevEval vs eval ANTES de re-analizar
       analyzePosition();
       setTimeout(()=>{
         const cls=classifyMove(prevEval,currentEval,prevBest);
         showClassificationIcon({from:lastMoveFrom,to:lastMoveTo,...cls});
-      },500);
+      },900);
     }else{if(piece&&piece.w===(turn==='w')){sel=i;render();}else{sel=null;render();}}
   }catch(e){console.error('tap error:',e);}
 };
@@ -369,18 +307,14 @@ const clr=()=>{try{document.querySelectorAll('.sq').forEach(s=>s.classList.remov
 
 const initSettings=()=>{
   const panel=document.getElementById('settings-panel');
-  const depth=document.getElementById('depth');
-  const depthVal=document.getElementById('depth-val');
   const mode=document.getElementById('mode');
   const elo=document.getElementById('elo');
   const eloVal=document.getElementById('elo-val');
   const closeBtn=document.getElementById('close-settings');
-  depth.value=settings.depth;depthVal.textContent=settings.depth;
   mode.value=settings.mode;
   elo.value=settings.elo;eloVal.textContent=settings.elo;
-  depth.addEventListener('input',()=>{settings.depth=parseInt(depth.value);depthVal.textContent=settings.depth;if(window.AndroidJS)AndroidJS.saveSetting('sfDepth',settings.depth);});
   mode.addEventListener('change',()=>{settings.mode=mode.value;if(window.AndroidJS)AndroidJS.saveSetting('personality',settings.mode);pickHuman();drawArrows();});
-  elo.addEventListener('input',()=>{settings.elo=parseInt(elo.value);eloVal.textContent=settings.elo;if(window.AndroidJS)AndroidJS.saveSetting('maiaElo',settings.elo);applyOptions();});
+  elo.addEventListener('input',()=>{settings.elo=parseInt(elo.value);eloVal.textContent=settings.elo;if(window.AndroidJS)AndroidJS.saveSetting('maiaElo',settings.elo);pickHuman();drawArrows();});
   closeBtn.addEventListener('click',()=>{panel.classList.remove('active');});
   document.getElementById('btn-settings').addEventListener('click',()=>{panel.classList.add('active');});
 };
@@ -388,23 +322,13 @@ const initSettings=()=>{
 return{
   init(){
     try{
-      if(window.AndroidJS){try{const s=JSON.parse(AndroidJS.getSettings());if(s.sfDepth)settings.depth=s.sfDepth;if(s.personality)settings.mode=s.personality;if(s.maiaElo)settings.elo=s.maiaElo;}catch(e){}}
+      if(window.AndroidJS){try{const s=JSON.parse(AndroidJS.getSettings());if(s.personality)settings.mode=s.personality;if(s.maiaElo)settings.elo=s.maiaElo;}catch(e){}}
       parse(INITIAL_FEN);render();
       initSettings();
       window.addEventListener('resize',drawArrows);
-      setTimeout(()=>{
-        if(window.AndroidJS){
-          const path=window.AndroidJS.getStockfishPath();
-          if(path&&path.length>10){
-            initStockfishFromCode();
-          }else{
-            document.getElementById('engine').textContent='Motor: ruta no disponible';
-          }
-        }
-      },1000);
+      analyzePosition();
     }catch(e){console.error('init',e);}
   },
-  initStockfishFromCode,
   flip(){try{flipped=!flipped;render();}catch(e){}},
   undo(){
     try{

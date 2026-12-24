@@ -35,7 +35,7 @@ class OverlayService : Service() {
     private var isMinimized = false
     private var mainParams: WindowManager.LayoutParams? = null
 
-    inner class JS {
+inner class JS {
         @JavascriptInterface fun onMove(uci: String) { Log.d("COACH", "mov: $uci") }
         @JavascriptInterface fun onUndo() { Log.d("COACH", "undo") }
         @JavascriptInterface fun onReset() { Log.d("COACH", "reset") }
@@ -44,6 +44,17 @@ class OverlayService : Service() {
         }
         @JavascriptInterface fun onClose() {
             android.os.Handler(android.os.Looper.getMainLooper()).post { stopSelf() }
+        }
+        @JavascriptInterface fun getSettings(): String {
+            val sfEnabled = SettingsManager.isSfEnabled(this@OverlayService)
+            val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
+            val sfMode = SettingsManager.getSfMode(this@OverlayService)
+            val maiaMode = SettingsManager.getMaiaMode(this@OverlayService)
+            val maiaElo = SettingsManager.getMaiaElo(this@OverlayService)
+            return """{"sfEnabled":$sfEnabled,"sfDepth":$sfDepth,"sfMode":"$sfMode","maiaMode":"$maiaMode","maiaElo":$maiaElo}"""
+        }
+        @JavascriptInterface fun onEvalUpdate(eval: String, bestMove: String) {
+            Log.d("COACH", "eval: $eval, best: $bestMove")
         }
     }
 

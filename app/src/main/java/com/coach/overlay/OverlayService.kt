@@ -10,7 +10,6 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
-import android.util.Base64
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -21,6 +20,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
+import java.io.File
 
 class OverlayService : Service() {
 
@@ -35,7 +35,7 @@ class OverlayService : Service() {
     private var wm: WindowManager? = null
     private var isMinimized = false
     private var mainParams: WindowManager.LayoutParams? = null
-    private var stockfishBase64: String = ""
+    private var stockfishPath: String = ""
 
     inner class JS {
         @JavascriptInterface fun onMove(uci: String) { Log.d("COACH", "mov: $uci") }
@@ -60,7 +60,7 @@ class OverlayService : Service() {
                 "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toInt())
             }
         }
-        @JavascriptInterface fun getStockfishBase64(): String = stockfishBase64
+        @JavascriptInterface fun getStockfishPath(): String = stockfishPath
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -69,17 +69,25 @@ class OverlayService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
-        loadStockfishBase64()
+        copyStockfishToCache()
     }
 
-    private fun loadStockfishBase64() {
+    private fun copyStockfishToCache() {
         try {
-            val bytes = assets.open("stockfish.js").use { it.readBytes() }
-            stockfishBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-            Log.d("COACH", "Stockfish base64 length: ${stockfishBase64.length}")
+            val cacheFile = File(cacheDir, "stockfish.js")
+            if (!cacheFile.exists() || cacheFile.length() == 0L) {
+                assets.open("stockfish.js").use { input ->
+                    cacheFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                Log.d("COACH", "Stockfish copied to cache: ${cacheFile.length()} bytes")
+            }
+            stockfishPath = cacheFile.absolutePath
+            Log.d("COACH", "Stockfish path: $stockfishPath")
         } catch (e: Exception) {
-            Log.e("COACH", "Error loading stockfish.js", e)
-            stockfishBase64 = ""
+            Log.e("COACH", "Error copying stockfish.js", e)
+            stockfishPath = ""
         }
     }
 
@@ -105,30 +113,7 @@ class OverlayService : Service() {
             settings.domStorageEnabled = true
             settings.allowUniversalAccessFromFileURLs = true
             settings.allowFileAccessFromFileURLs = true
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    // Esperar un poco para que CoachBoard se defina
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        view?.evaluateJavascript(
-                            """
-                            (function() {
-                                if (window.CoachBoard && window.AndroidJS) {
-                                    var b64 = window.AndroidJS.getStockfishBase64();
-                                    if (b64 && b64.length > 100) {
-                                        window.__stockfishBase64 = b64;
-                                        window.CoachBoard.initStockfishFromCode();
-                                    } else {
-                                        document.getElementById('engine').textContent = 'Motor: stockfish.js vacío';
-                                    }
-                                }
-                            })();
-                            """.trimIndent(),
-                            null
-                        )
-                    }, 500)
-                }
-            }
+            webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(Color.TRANSPARENT)
             loadUrl("file:///android_asset/board.html")

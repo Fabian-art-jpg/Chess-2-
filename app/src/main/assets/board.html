@@ -55,12 +55,15 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 const CoachBoard=(()=>{
 const F='abcdefgh';
 const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
-let board=[],sel=null,arrows=[],flipped=false;
+const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w';
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 const parse=fen=>{
   try{
-    const rows=fen.split(' ')[0].split('/');
+    const parts=fen.split(' ');
+    const rows=parts[0].split('/');
+    turn=parts[1]||'w';
     board=rows.map(row=>{
       const o=[];
       for(const c of row){
@@ -100,9 +103,15 @@ const render=()=>{
       }
     }
     drawArrows();
+    updateTurnText();
   }catch(e){
     console.error('render error:',e);
   }
+};
+const updateTurnText=()=>{
+  try{
+    document.getElementById('turn').textContent='Turno: '+(turn==='w'?'Blancas':'Negras');
+  }catch(e){}
 };
 const tap=i=>{
   try{
@@ -114,13 +123,26 @@ const tap=i=>{
     if(!sel){
       if(piece){sel=i;mark();}
     }else{
-      if(sel===i){sel=null;mark();}
-      else{
-        const u=sel+i;
-        sel=null;
-        mark();
-        if(window.AndroidJS)AndroidJS.onMove(u);
-      }
+      if(sel===i){sel=null;mark();return;}
+      // Aplicar movimiento localmente
+      const fromF=F.indexOf(sel[0]);
+      const fromR=8-(+sel[1]);
+      const toF=F.indexOf(i[0]);
+      const toR=8-(+i[1]);
+      const movingPiece=board[fromR]&&board[fromR][fromF];
+      if(!movingPiece){sel=null;mark();return;}
+      // Guardar en historial
+      history.push({from:sel,to:i,piece:JSON.parse(JSON.stringify(movingPiece)),captured:board[toR]&&board[toR][toF]?JSON.parse(JSON.stringify(board[toR][toF])):null,prevTurn:turn});
+      // Mover pieza
+      board[toR][toF]=movingPiece;
+      board[fromR][fromF]=null;
+      // Cambiar turno
+      turn=turn==='w'?'b':'w';
+      sel=null;
+      mark();
+      render();
+      // Notificar al servicio
+      if(window.AndroidJS)AndroidJS.onMove(sel+i);
     }
   }catch(e){
     console.error('tap error:',e);
@@ -163,6 +185,7 @@ const clr=()=>{
 return{
   init(){
     try{
+      parse(INITIAL_FEN);
       render();
       window.addEventListener('resize',drawArrows);
     }catch(e){
@@ -227,18 +250,65 @@ return{
       flipped=!flipped;
       render();
     }catch(e){}
+  },
+  undo(){
+    try{
+      if(history.length===0)return;
+      const last=history.pop();
+      const fromF=F.indexOf(last.from[0]);
+      const fromR=8-(+last.from[1]);
+      const toF=F.indexOf(last.to[0]);
+      const toR=8-(+last.to[1]);
+      board[fromR][fromF]=last.piece;
+      board[toR][toF]=last.captured;
+      turn=last.prevTurn;
+      sel=null;
+      mark();
+      render();
+    }catch(e){
+      console.error('undo error:',e);
+    }
+  },
+  reset(){
+    try{
+      history=[];
+      arrows=[];
+      flipped=false;
+      parse(INITIAL_FEN);
+      clr();
+      render();
+    }catch(e){
+      console.error('reset error:',e);
+    }
+  },
+  getFen(){
+    try{
+      let fen='';
+      for(let r=0;r<8;r++){
+        let empty=0;
+        for(let f=0;f<8;f++){
+          const p=board[r][f];
+          if(!p)empty++;
+          else{
+            if(empty>0){fen+=empty;empty=0;}
+            fen+=p.w?p.t.toUpperCase():p.t;
+          }
+        }
+        if(empty>0)fen+=empty;
+        if(r<7)fen+='/';
+      }
+      return fen+' '+turn+' - - 0 1';
+    }catch(e){
+      return INITIAL_FEN;
+    }
   }
 };
 })();
 try{
   CoachBoard.init();
-  CoachBoard.setFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
-  CoachBoard.setLastMove("e2","e4");
-  CoachBoard.setEvalMoves([{from:"d7",to:"d5",cls:"best"},{from:"g8",to:"f6",cls:"inaccuracy"}]);
-  CoachBoard.showArrow("d7","d5");
-  document.getElementById('btn-undo').onclick=()=>{if(window.AndroidJS)AndroidJS.onUndo();};
+  document.getElementById('btn-undo').onclick=()=>CoachBoard.undo();
   document.getElementById('btn-flip').onclick=()=>CoachBoard.flip();
-  document.getElementById('btn-reset').onclick=()=>{if(window.AndroidJS)AndroidJS.onReset();};
+  document.getElementById('btn-reset').onclick=()=>CoachBoard.reset();
   document.getElementById('btn-minimize').onclick=()=>{if(window.AndroidJS)AndroidJS.onMinimize();};
   document.getElementById('btn-close').onclick=()=>{if(window.AndroidJS)AndroidJS.onClose();};
 }catch(e){

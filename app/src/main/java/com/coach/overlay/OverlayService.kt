@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -123,22 +124,26 @@ class OverlayService : Service() {
         try { wm?.addView(frame, params) } catch (e: Exception) { Log.e("COACH", "add view", e) }
     }
 
-    // Botón flotante ARRSTRABLE; si no se arrastra, restaura
     private fun createMiniButton() {
         val density = resources.displayMetrics.density
+        val size = (56 * density).toInt()
         val btn = Button(this).apply {
             text = "♟"; textSize = 24f; setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#7c3aed")); setPadding(0,0,0,0)
-            val size = (56 * density).toInt()
-            layoutParams = FrameLayout.LayoutParams(size, size)
+            setPadding(0,0,0,0)
+            // fondo redondo (círculo)
+            val bg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#7c3aed"))
+            }
+            background = bg
             elevation = 8f
+            layoutParams = FrameLayout.LayoutParams(size, size)
         }
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            size, size,
             layoutType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -173,7 +178,6 @@ class OverlayService : Service() {
 
     private fun toggleMinimize() {
         if (isMinimized) {
-            // RESTAURAR: re-añadir el contenedor (no updateViewLayout, que crasheaba)
             miniButton?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
             miniButton = null
             val frame = container ?: return
@@ -181,7 +185,6 @@ class OverlayService : Service() {
             try { wm?.addView(frame, params) } catch (e: Exception) { Log.e("COACH", "restore", e) }
             isMinimized = false
         } else {
-            // MINIMIZAR
             container?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
             createMiniButton()
             isMinimized = true

@@ -10,13 +10,12 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.util.Base64
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -36,7 +35,7 @@ class OverlayService : Service() {
     private var wm: WindowManager? = null
     private var isMinimized = false
     private var mainParams: WindowManager.LayoutParams? = null
-    private var stockfishCode: String? = null
+    private var stockfishBase64: String = ""
 
     inner class JS {
         @JavascriptInterface fun onMove(uci: String) { Log.d("COACH", "mov: $uci") }
@@ -61,9 +60,7 @@ class OverlayService : Service() {
                 "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toInt())
             }
         }
-        @JavascriptInterface fun getStockfishCode(): String {
-            return stockfishCode ?: ""
-        }
+        @JavascriptInterface fun getStockfishBase64(): String = stockfishBase64
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -72,18 +69,17 @@ class OverlayService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
-        loadStockfishCode()
+        loadStockfishBase64()
     }
 
-    private fun loadStockfishCode() {
+    private fun loadStockfishBase64() {
         try {
-            assets.open("stockfish.js").use { input ->
-                stockfishCode = input.bufferedReader().readText()
-                Log.d("COACH", "Stockfish loaded: ${stockfishCode?.length ?: 0} chars")
-            }
+            val bytes = assets.open("stockfish.js").use { it.readBytes() }
+            stockfishBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            Log.d("COACH", "Stockfish base64 length: ${stockfishBase64.length}")
         } catch (e: Exception) {
             Log.e("COACH", "Error loading stockfish.js", e)
-            stockfishCode = null
+            stockfishBase64 = ""
         }
     }
 
@@ -112,18 +108,25 @@ class OverlayService : Service() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    val code = stockfishCode
-                    if (code != null && code.isNotEmpty()) {
+                    // Esperar un poco para que CoachBoard se defina
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         view?.evaluateJavascript(
-                            "window.__stockfishCode = " + escapeJsString(code) + "; if(window.CoachBoard) window.CoachBoard.initStockfishFromCode();",
+                            """
+                            (function() {
+                                if (window.CoachBoard && window.AndroidJS) {
+                                    var b64 = window.AndroidJS.getStockfishBase64();
+                                    if (b64 && b64.length > 100) {
+                                        window.__stockfishBase64 = b64;
+                                        window.CoachBoard.initStockfishFromCode();
+                                    } else {
+                                        document.getElementById('engine').textContent = 'Motor: stockfish.js vacío';
+                                    }
+                                }
+                            })();
+                            """.trimIndent(),
                             null
                         )
-                    } else {
-                        view?.evaluateJavascript(
-                            "if(window.CoachBoard) window.CoachBoard.initStockfishFromCode();",
-                            null
-                        )
-                    }
+                    }, 500)
                 }
             }
             addJavascriptInterface(JS(), "AndroidJS")
@@ -172,10 +175,6 @@ class OverlayService : Service() {
         mainParams = params
 
         try { wm?.addView(frame, params) } catch (e: Exception) { Log.e("COACH", "add view", e) }
-    }
-
-    private fun escapeJsString(s: String): String {
-        return "`" + s.replace("\\", "\\\\").replace("`", "\\`").replace("${'$'}", "\\${'$'}") + "`"
     }
 
     private fun createMiniButton() {

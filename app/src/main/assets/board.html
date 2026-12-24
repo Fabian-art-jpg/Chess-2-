@@ -24,9 +24,19 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 #legend{width:min(94vw,400px);display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:11px}
 #legend span{display:flex;align-items:center;gap:4px}
 #legend i{width:14px;height:14px;border-radius:3px;display:inline-block}
+
+/* Botones de control */
+#controls{position:fixed;top:6px;right:6px;display:flex;gap:6px;z-index:100}
+.ctrl{width:30px;height:30px;border-radius:50%;border:none;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold}
+#btnMin{background:#3b82f6}
+#btnClose{background:#ef4444}
 </style>
 </head>
 <body>
+<div id="controls">
+  <button id="btnMin" class="ctrl" title="Minimizar">_</button>
+  <button id="btnClose" class="ctrl" title="Cerrar">×</button>
+</div>
 <h2>♟ COACH LIVE — TABLERO</h2>
 <div id="board-wrap"><div id="board"></div><svg id="arrows"></svg></div>
 <div id="status"><span id="turn">Turno: Blancas</span><span id="eval">Eval: +0.0</span></div>
@@ -56,6 +66,14 @@ CoachBoard.setFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
 CoachBoard.setLastMove("e2","e4");
 CoachBoard.setEvalMoves([{from:"d7",to:"d5",cls:"best"},{from:"g8",to:"f6",cls:"inaccuracy"}]);
 CoachBoard.showArrow("d7","d5");
+
+// Botones de control
+document.getElementById('btnMin').addEventListener('click',()=>{
+  if(window.AndroidJS) window.AndroidJS.minimize();
+});
+document.getElementById('btnClose').addEventListener('click',()=>{
+  if(window.AndroidJS) window.AndroidJS.close();
+});
 </script>
 </body>
 </html>

@@ -5,19 +5,15 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import androidx.core.app.NotificationCompat
 
 class OverlayService : Service() {
@@ -28,7 +24,6 @@ class OverlayService : Service() {
     }
 
     private var web: WebView? = null
-    private var miniButton: View? = null
     private var wm: WindowManager? = null
     private var isMinimized = false
 
@@ -37,19 +32,21 @@ class OverlayService : Service() {
         fun onMove(uci: String) {
             Log.d("COACH", "mov: $uci")
         }
-
         @JavascriptInterface
-        fun minimize() {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                showMiniButton()
-            }
+        fun onUndo() {
+            Log.d("COACH", "undo")
         }
-
         @JavascriptInterface
-        fun close() {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                stopSelf()
-            }
+        fun onReset() {
+            Log.d("COACH", "reset")
+        }
+        @JavascriptInterface
+        fun onMinimize() {
+            minimize()
+        }
+        @JavascriptInterface
+        fun onClose() {
+            stopSelf()
         }
     }
 
@@ -63,16 +60,11 @@ class OverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        createMainView()
-        return START_STICKY
-    }
 
-    private fun createMainView() {
         val webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = true
             settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
             webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(0x00000000)
@@ -82,7 +74,7 @@ class OverlayService : Service() {
 
         val density = resources.displayMetrics.density
         val width = (340 * density).toInt()
-        val height = (520 * density).toInt()
+        val height = (560 * density).toInt()
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -108,78 +100,42 @@ class OverlayService : Service() {
         } catch (e: Exception) {
             Log.e("COACH", "Error adding view", e)
         }
+
+        return START_STICKY
     }
 
-    private fun showMiniButton() {
-        if (isMinimized) return
-        isMinimized = true
-
-        // Ocultar WebView
-        web?.let {
-            try { wm?.removeView(it) } catch (_: Exception) {}
-        }
-
-        // Crear botón flotante pequeño para restaurar
-        val btn = Button(this).apply {
-            text = "♟"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#7c3aed"))
-            setPadding(0, 0, 0, 0)
-            val size = (56 * resources.displayMetrics.density).toInt()
-            val params = android.widget.FrameLayout.LayoutParams(size, size)
-            layoutParams = params
-            elevation = 8f
-            setOnClickListener {
-                restoreMainView()
-            }
-        }
-
-        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    private fun minimize() {
+        if (isMinimized) {
+            // Restaurar tamaño completo
+            val webView = web ?: return
+            val density = resources.displayMetrics.density
+            val width = (340 * density).toInt()
+            val height = (560 * density).toInt()
+            val params = webView.layoutParams as WindowManager.LayoutParams
+            params.width = width
+            params.height = height
+            wm?.updateViewLayout(webView, params)
+            isMinimized = false
         } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
+            // Minimizar a solo título
+            val webView = web ?: return
+            val density = resources.displayMetrics.density
+            val width = (340 * density).toInt()
+            val height = (50 * density).toInt()
+            val params = webView.layoutParams as WindowManager.LayoutParams
+            params.width = width
+            params.height = height
+            wm?.updateViewLayout(webView, params)
+            isMinimized = true
         }
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            layoutType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 20
-            y = 200
-        }
-
-        miniButton = btn
-        try {
-            wm?.addView(btn, params)
-        } catch (e: Exception) {
-            Log.e("COACH", "Error adding mini button", e)
-        }
-    }
-
-    private fun restoreMainView() {
-        if (!isMinimized) return
-        isMinimized = false
-
-        miniButton?.let {
-            try { wm?.removeView(it) } catch (_: Exception) {}
-        }
-        miniButton = null
-
-        createMainView()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        try { web?.let { wm?.removeView(it) } } catch (_: Exception) {}
-        try { miniButton?.let { wm?.removeView(it) } } catch (_: Exception) {}
+        try {
+            web?.let { wm?.removeView(it) }
+        } catch (_: Exception) {}
         web = null
-        miniButton = null
     }
 
     private fun createNotificationChannel() {

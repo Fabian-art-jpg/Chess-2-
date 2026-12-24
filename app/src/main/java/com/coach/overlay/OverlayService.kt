@@ -15,12 +15,13 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
-import java.io.File
 
 class OverlayService : Service() {
 
@@ -46,57 +47,17 @@ class OverlayService : Service() {
         @JavascriptInterface fun onClose() {
             android.os.Handler(android.os.Looper.getMainLooper()).post { stopSelf() }
         }
-@JavascriptInterface fun getSettings(): String {
-    val sfEnabled = SettingsManager.isSfEnabled(this@OverlayService)
-    val sfMode = SettingsManager.getSfMode(this@OverlayService)
-    val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
-    val sfAnalysis = SettingsManager.getSfAnalysis(this@OverlayService)
-    val maiaMode = SettingsManager.getMaiaMode(this@OverlayService)
-    val maiaElo = SettingsManager.getMaiaElo(this@OverlayService)
-    val personality = SettingsManager.getPersonality(this@OverlayService)
-    return """{"sfEnabled":$sfEnabled,"sfMode":"$sfMode","sfDepth":$sfDepth,"sfAnalysis":"$sfAnalysis","maiaMode":"$maiaMode","maiaElo":$maiaElo,"personality":"$personality"}"""
-}
+        @JavascriptInterface fun getSettings(): String {
+            val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
+            val personality = SettingsManager.getPersonality(this@OverlayService)
+            val maiaElo = SettingsManager.getMaiaElo(this@OverlayService)
+            return """{"sfDepth":$sfDepth,"personality":"$personality","maiaElo":$maiaElo}"""
+        }
         @JavascriptInterface fun saveSetting(key: String, value: String) {
             when(key) {
-                "personality" -> SettingsManager.setPersonality(this@OverlayService, value)
-                "sfEnabled" -> SettingsManager.setSfEnabled(this@OverlayService, value.toBoolean())
-                "sfMode" -> SettingsManager.setSfMode(this@OverlayService, value)
                 "sfDepth" -> SettingsManager.setSfDepth(this@OverlayService, value.toInt())
-                "sfAnalysis" -> SettingsManager.setSfAnalysis(this@OverlayService, value)
-                "maiaMode" -> SettingsManager.setMaiaMode(this@OverlayService, value)
+                "personality" -> SettingsManager.setPersonality(this@OverlayService, value)
                 "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toInt())
-            }
-        }
-        @JavascriptInterface fun saveSetting(key: String, value: Boolean) {
-            if(key=="sfEnabled")SettingsManager.setSfEnabled(this@OverlayService,value)
-        }
-        @JavascriptInterface fun saveSetting(key: String, value: Int) {
-            when(key){
-                "sfDepth"->SettingsManager.setSfDepth(this@OverlayService,value)
-                "maiaElo"->SettingsManager.setMaiaElo(this@OverlayService,value)
-            }
-        }
-        @JavascriptInterface fun downloadFile(type: String, url: String) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                try {
-                    val dir = File(filesDir, "engines")
-                    if(!dir.exists())dir.mkdirs()
-                    val file = File(dir, if(type=="stockfish")"stockfish.js" else "maia.onnx")
-                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                    conn.connectTimeout = 30000
-                    conn.readTimeout = 60000
-                    conn.inputStream.use { input ->
-                        file.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    if(type=="stockfish")SettingsManager.setSfDownloaded(this@OverlayService,true)
-                    else SettingsManager.setMaiaDownloaded(this@OverlayService,true)
-                    web?.evaluateJavascript("onDownloadComplete('$type',true)", null)
-                } catch(e: Exception) {
-                    Log.e("COACH","download error",e)
-                    web?.evaluateJavascript("onDownloadComplete('$type',false)", null)
-                }
             }
         }
     }
@@ -131,7 +92,20 @@ class OverlayService : Service() {
             settings.domStorageEnabled = true
             settings.allowUniversalAccessFromFileURLs = true
             settings.allowFileAccessFromFileURLs = true
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val url = request?.url?.toString() ?: return null
+                    if (url.endsWith("stockfish.js")) {
+                        try {
+                            val input = assets.open("stockfish.js")
+                            return WebResourceResponse("application/javascript", "UTF-8", input)
+                        } catch (e: Exception) {
+                            Log.e("COACH", "Error loading stockfish.js", e)
+                        }
+                    }
+                    return null
+                }
+            }
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(Color.TRANSPARENT)
             loadUrl("file:///android_asset/board.html")

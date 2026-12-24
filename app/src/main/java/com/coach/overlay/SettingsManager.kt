@@ -28,7 +28,13 @@ object SettingsManager {
     const val KEY_SF_DOWNLOADED = "sf_downloaded"
     const val DEFAULT_SF_ANALYSIS = "after_move"
     const val DEFAULT_SF_DOWNLOADED = false
+    const val KEY_PERSONALITY = "personality"
+    const val DEFAULT_PERSONALITY = "normal"
     
+    fun getPersonality(context: Context): String =
+        prefs(context).getString(KEY_PERSONALITY, DEFAULT_PERSONALITY) ?: DEFAULT_PERSONALITY
+    fun setPersonality(context: Context, v: String) =
+        prefs(context).edit().putString(KEY_PERSONALITY, v).apply()
     fun getSfAnalysis(context: Context): String =
         prefs(context).getString(KEY_SF_ANALYSIS, DEFAULT_SF_ANALYSIS) ?: DEFAULT_SF_ANALYSIS
     fun setSfAnalysis(context: Context, mode: String) =

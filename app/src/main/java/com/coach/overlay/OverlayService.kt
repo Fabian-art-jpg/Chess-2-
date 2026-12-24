@@ -1,5 +1,9 @@
 package com.coach.overlay
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
@@ -10,39 +14,107 @@ import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.app.NotificationCompat
 
 class OverlayService : Service() {
-    private lateinit var web: WebView
-    private lateinit var wm: WindowManager
 
-    inner class JS {
-        @JavascriptInterface fun onMove(u: String) { Log.d("COACH", "mov: $u") }
+    companion object {
+        private const val CHANNEL_ID = "coach_overlay_channel"
+        private const val NOTIFICATION_ID = 1001
     }
 
-    override fun onBind(i: Intent?): IBinder? = null
+    private var web: WebView? = null
+    private var wm: WindowManager? = null
+
+    inner class JS {
+        @JavascriptInterface
+        fun onMove(uci: String) {
+            Log.d("COACH", "mov: $uci")
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        startForeground(NOTIFICATION_ID, buildNotification())
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        web = WebView(this).apply {
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+        val webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = true
+            settings.domStorageEnabled = true
             webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
+            setBackgroundColor(0x00000000)
             loadUrl("file:///android_asset/board.html")
         }
-        val d = resources.displayMetrics.density
-        val w = (360 * d).toInt()
-        val lp = WindowManager.LayoutParams(
-            w, (w + 150 * d).toInt(),
-            if (Build.VERSION.SDK_INT >= 26)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        web = webView
+
+        val density = resources.displayMetrics.density
+        val width = (340 * density).toInt()
+        val height = (520 * density).toInt()
+
+        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            width, height,
+            layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 20; y = 120 }
-        wm.addView(web, lp)
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 20
+            y = 200
+        }
+
+        try {
+            wm?.addView(webView, params)
+        } catch (e: Exception) {
+            Log.e("COACH", "Error adding view", e)
+        }
+
         return START_STICKY
     }
 
-    override fun onDestroy() { if (::web.isInitialized) wm.removeView(web) }
+    override fun onDestroy() {
+        super.onDestroy()
+        try {
+            web?.let { wm?.removeView(it) }
+        } catch (_: Exception) {}
+        web = null
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Coach Overlay",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Mantiene el overlay de ajedrez activo"
+            }
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification() =
+        NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Coach Live")
+            .setContentText("Overlay de ajedrez activo")
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
 }

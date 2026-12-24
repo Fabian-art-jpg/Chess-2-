@@ -20,7 +20,6 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 .sq.inaccuracy{box-shadow:inset 0 0 0 100vmax rgba(242,211,63,.5)}
 .sq.mistake{box-shadow:inset 0 0 0 100vmax rgba(246,155,47,.5)}
 .sq.blunder{box-shadow:inset 0 0 0 100vmax rgba(232,67,58,.55)}
-/* >>> BORDES (no relleno) para selección / posibles / capturas <<< */
 .sq.sel{outline:3px solid rgba(39,201,63,1);outline-offset:-3px;z-index:3}
 .sq.valid{outline:3px solid rgba(120,220,140,.9);outline-offset:-3px;z-index:2}
 .sq.capture{outline:3px solid rgba(232,67,58,.95);outline-offset:-3px;z-index:2}
@@ -60,10 +59,10 @@ const F='abcdefgh';
 const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w',epTarget=null;
+let castling={wK:true,wQ:true,bK:true,bQ:true};
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 
-// ===== AUX (jaque / en passant) =====
 const inB=(f,r)=>f>=0&&f<8&&r>=0&&r<8;
 const clone=b=>b.map(row=>row.map(p=>p?{t:p.t,w:p.w}:null));
 const findKing=(b,white)=>{
@@ -80,12 +79,34 @@ const isAttacked=(b,f,r,byWhite)=>{
   return false;
 };
 
-// ===== PARSE FEN =====
+// ===== ENROQUE =====
+const canCastle=(white,long)=>{
+  const r=white?7:0;
+  const kF=4, kR=r;
+  const king=board[kR][kF];
+  if(!king||king.t!=='k'||king.w!==white)return false;
+  const rights=white?(long?castling.wQ:castling.wK):(long?castling.bQ:castling.bK);
+  if(!rights)return false;
+  const rookF=long?0:7;
+  const rook=board[r][rookF];
+  if(!rook||rook.t!=='r'||rook.w!==white)return false;
+  // casillas intermedias vacías
+  const between=long?[1,2,3]:[5,6];
+  for(const bf of between){if(board[r][bf])return false;}
+  // rey no en jaque ni cruza casilla atacada
+  const enemy=!white;
+  const path=long?[4,3,2]:[4,5,6];
+  for(const pf of path){if(isAttacked(board,pf,r,enemy))return false;}
+  return true;
+};
+
 const parse=fen=>{
   try{
     const parts=fen.split(' ');
     const rows=parts[0].split('/');
     turn=parts[1]||'w';
+    const cs=parts[2]||'-';
+    castling={wK:cs.includes('K'),wQ:cs.includes('Q'),bK:cs.includes('k'),bQ:cs.includes('q')};
     epTarget=(parts[3]&&parts[3].length===2)?parts[3]:null;
     board=rows.map(row=>{
       const o=[];
@@ -101,10 +122,10 @@ const parse=fen=>{
     console.error('parse error:',e);
     board=Array(8).fill(null).map(()=>Array(8).fill(null));
     epTarget=null;
+    castling={wK:true,wQ:true,bK:true,bQ:true};
   }
 };
 
-// ===== VALIDACIÓN (con jaque + en passant) =====
 const isValidMove=(from,to)=>{
   const ff=F.indexOf(from[0]),fr=8-(+from[1]);
   const tf=F.indexOf(to[0]),tr=8-(+to[1]);
@@ -125,12 +146,19 @@ const isValidMove=(from,to)=>{
       }
       if(df===1&&tr===fr+dir){
         if(target)ok=true;
-        else if(epTarget===to)ok=true; // captura al paso
+        else if(epTarget===to)ok=true;
       }
       break;
     }
     case 'n':ok=(df===1&&dr===2)||(df===2&&dr===1);break;
-    case 'k':ok=df<=1&&dr<=1;break;
+    case 'k':{
+      if(df<=1&&dr<=1)ok=true;
+      else if(df===2&&dr===0){
+        const long=tf<ff;
+        ok=canCastle(p.w,long);
+      }
+      break;
+    }
     case 'r':if(ff===tf||fr===tr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
     case 'b':if(df===dr){const sf=tf>ff?1:-1,sr=tr>fr?1:-1;let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
     case 'q':if(ff===tf||fr===tr||df===dr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
@@ -144,7 +172,6 @@ const isValidMove=(from,to)=>{
   return true;
 };
 
-// ===== RENDER (clases de borde) =====
 const render=()=>{
   try{
     const el=$b();
@@ -179,7 +206,6 @@ const render=()=>{
   }
 };
 
-// ===== TAP (con coronación + en passant) =====
 const tap=i=>{
   try{
     const f=F.indexOf(i[0]),r=8-(+i[1]);
@@ -196,17 +222,39 @@ const tap=i=>{
       const uci=sel+i;
       let epCaptured=null;
       if(moving.t==='p'&&epTarget===i&&!board[r][f]){
-        // captura al paso: quito el peón enemigo que está en la misma fila del origen
         epCaptured={piece:{...board[fromR][f]},r:fromR,f:f};
         board[fromR][f]=null;
       }
-      history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn,prevEp:epTarget,epCaptured:epCaptured});
+      // enroque: mover la torre también
+      let rookMove=null;
+      if(moving.t==='k'&&Math.abs(f-fromF)===2){
+        const long=f<fromF;
+        const rookFromF=long?0:7, rookToF=long?3:5;
+        const rook=board[r][rookFromF];
+        rookMove={from:id(rookFromF,r),to:id(rookToF,r),piece:{...rook}};
+        board[r][rookToF]=rook;
+        board[r][rookFromF]=null;
+      }
+      const prevCastling={...castling};
+      history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn,prevEp:epTarget,epCaptured:epCaptured,rookMove:rookMove,prevCastling:prevCastling});
       board[r][f]=moving;
       board[fromR][fromF]=null;
       if(moving.t==='p'&&(r===0||r===7))moving.t='q';
-      // actualizar casilla en passant
       if(moving.t==='p'&&Math.abs(r-fromR)===2)epTarget=id(fromF,(fromR+r)/2);
       else epTarget=null;
+      // actualizar derechos de enroque
+      if(moving.t==='k'){if(moving.w){castling.wK=false;castling.wQ=false;}else{castling.bK=false;castling.bQ=false;}}
+      if(moving.t==='r'){
+        if(fromF===0&&fromR===7)castling.wQ=false;
+        if(fromF===7&&fromR===7)castling.wK=false;
+        if(fromF===0&&fromR===0)castling.bQ=false;
+        if(fromF===7&&fromR===0)castling.bK=false;
+      }
+      // si capturan una torre en su casilla original
+      if(f===0&&r===7)castling.wQ=false;
+      if(f===7&&r===7)castling.wK=false;
+      if(f===0&&r===0)castling.bQ=false;
+      if(f===7&&r===0)castling.bK=false;
       turn=turn==='w'?'b':'w';
       sel=null;
       render();
@@ -220,7 +268,6 @@ const tap=i=>{
   }
 };
 
-// ===== ARROWS =====
 const drawArrows=()=>{
   try{
     const svg=document.getElementById('arrows');
@@ -241,7 +288,6 @@ const drawArrows=()=>{
 };
 const clr=()=>{try{document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','good','inaccuracy','mistake','blunder'));}catch(e){}};
 
-// ===== API =====
 return{
   init(){try{parse(INITIAL_FEN);render();window.addEventListener('resize',drawArrows);}catch(e){console.error('init',e);}},
   setFen(f){try{parse(f);clr();render();}catch(e){}},
@@ -261,13 +307,20 @@ return{
       board[fromR][fromF]=last.piece;
       board[toR][toF]=last.captured;
       if(last.epCaptured)board[last.epCaptured.r][last.epCaptured.f]=last.epCaptured.piece;
+      if(last.rookMove){
+        const rfF=F.indexOf(last.rookMove.from[0]),rfR=8-(+last.rookMove.from[1]);
+        const rtF=F.indexOf(last.rookMove.to[0]),rtR=8-(+last.rookMove.to[1]);
+        board[rfR][rfF]=last.rookMove.piece;
+        board[rtR][rtF]=null;
+      }
       turn=last.prevTurn;
       epTarget=last.prevEp;
+      castling=last.prevCastling;
       sel=null;
       render();
     }catch(e){console.error('undo',e);}
   },
-  reset(){try{history=[];arrows=[];flipped=false;sel=null;epTarget=null;parse(INITIAL_FEN);clr();render();}catch(e){}},
+  reset(){try{history=[];arrows=[];flipped=false;sel=null;epTarget=null;castling={wK:true,wQ:true,bK:true,bQ:true};parse(INITIAL_FEN);clr();render();}catch(e){}},
   getFen(){
     try{
       let fen='';
@@ -281,7 +334,9 @@ return{
         if(empty>0)fen+=empty;
         if(r<7)fen+='/';
       }
-      return fen+' '+turn+' - '+(epTarget||'-')+' 0 1';
+      let cs='';
+      if(castling.wK)cs+='K';if(castling.wQ)cs+='Q';if(castling.bK)cs+='k';if(castling.bQ)cs+='q';
+      return fen+' '+turn+' '+(cs||'-')+' '+(epTarget||'-')+' 0 1';
     }catch(e){return INITIAL_FEN;}
   }
 };

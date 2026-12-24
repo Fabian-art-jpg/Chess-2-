@@ -82,10 +82,13 @@ inner class JS {
         }
         container = frame
 
-        val webView = WebView(this).apply {
+val webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = true
             settings.domStorageEnabled = true
+            settings.allowUniversalAccessFromFileURLs = true
+            settings.allowFileAccessFromFileURLs = true
+            settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(Color.TRANSPARENT)

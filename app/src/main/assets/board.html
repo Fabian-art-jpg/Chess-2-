@@ -21,6 +21,7 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 .sq.mistake{box-shadow:inset 0 0 0 100vmax rgba(246,155,47,.5)}
 .sq.blunder{box-shadow:inset 0 0 0 100vmax rgba(232,67,58,.55)}
 .sq.sel{outline:3px solid var(--ring);outline-offset:-3px;z-index:2}
+.sq.valid{background:rgba(39,201,63,.4)!important}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #status{width:min(94vw,400px);display:flex;justify-content:space-between;font-size:13px;margin-top:10px;color:#a78bfa}
 #engine{width:min(94vw,400px);font-size:12px;margin-top:6px;color:#7dd3fc;text-align:center}
@@ -79,6 +80,77 @@ const parse=fen=>{
     board=Array(8).fill(null).map(()=>Array(8).fill(null));
   }
 };
+const isValidMove=(from,to)=>{
+  try{
+    const fromF=F.indexOf(from[0]);
+    const fromR=8-(+from[1]);
+    const toF=F.indexOf(to[0]);
+    const toR=8-(+to[1]);
+    const piece=board[fromR]&&board[fromR][fromF];
+    if(!piece)return false;
+    if(piece.w&&turn!=='w')return false;
+    if(!piece.w&&turn!=='b')return false;
+    const target=board[toR]&&board[toR][toF];
+    if(target&&target.w===piece.w)return false;
+    const df=Math.abs(toF-fromF);
+    const dr=Math.abs(toR-fromR);
+    switch(piece.t){
+      case 'p':{
+        const dir=piece.w?-1:1;
+        const startRow=piece.w?6:1;
+        if(fromF===toF&&!target){
+          if(toR===fromR+dir)return true;
+          if(fromR===startRow&&toR===fromR+2*dir&&!board[fromR+dir][fromF])return true;
+        }
+        if(df===1&&toR===fromR+dir&&target)return true;
+        return false;
+      }
+      case 'r':{
+        if(fromF!==toF&&fromR!==toR)return false;
+        const stepF=fromF===toF?0:(toF>fromF?1:-1);
+        const stepR=fromR===toR?0:(toR>fromR?1:-1);
+        let r=fromR+stepR,f=fromF+stepF;
+        while(r!==toR||f!==toF){
+          if(board[r][f])return false;
+          r+=stepR;f+=stepF;
+        }
+        return true;
+      }
+      case 'b':{
+        if(df!==dr)return false;
+        const stepF=toF>fromF?1:-1;
+        const stepR=toR>fromR?1:-1;
+        let r=fromR+stepR,f=fromF+stepF;
+        while(r!==toR||f!==toF){
+          if(board[r][f])return false;
+          r+=stepR;f+=stepF;
+        }
+        return true;
+      }
+      case 'q':{
+        if(fromF!==toF&&fromR!==toR&&df!==dr)return false;
+        const stepF=fromF===toF?0:(toF>fromF?1:-1);
+        const stepR=fromR===toR?0:(toR>fromR?1:-1);
+        let r=fromR+stepR,f=fromF+stepF;
+        while(r!==toR||f!==toF){
+          if(board[r][f])return false;
+          r+=stepR;f+=stepF;
+        }
+        return true;
+      }
+      case 'n':{
+        return(df===1&&dr===2)||(df===2&&dr===1);
+      }
+      case 'k':{
+        return df<=1&&dr<=1;
+      }
+    }
+    return false;
+  }catch(e){
+    console.error('isValidMove error:',e);
+    return false;
+  }
+};
 const render=()=>{
   try{
     const el=$b();
@@ -113,6 +185,23 @@ const updateTurnText=()=>{
     document.getElementById('turn').textContent='Turno: '+(turn==='w'?'Blancas':'Negras');
   }catch(e){}
 };
+const showValidMoves=(from)=>{
+  try{
+    const fromF=F.indexOf(from[0]);
+    const fromR=8-(+from[1]);
+    document.querySelectorAll('.sq').forEach(sq=>{
+      const to=sq.dataset.id;
+      if(to&&isValidMove(from,to)){
+        sq.classList.add('valid');
+      }
+    });
+  }catch(e){}
+};
+const clearValidMoves=()=>{
+  try{
+    document.querySelectorAll('.sq').forEach(sq=>sq.classList.remove('valid'));
+  }catch(e){}
+};
 const tap=i=>{
   try{
     if(!i)return;
@@ -121,28 +210,46 @@ const tap=i=>{
     if(f<0||f>7||r<0||r>7)return;
     const piece=(board[r]&&board[r][f])||null;
     if(!sel){
-      if(piece){sel=i;mark();}
+      if(piece&&piece.w===(turn==='w')){
+        sel=i;
+        mark();
+        showValidMoves(i);
+      }
     }else{
-      if(sel===i){sel=null;mark();return;}
-      // Aplicar movimiento localmente
-      const fromF=F.indexOf(sel[0]);
-      const fromR=8-(+sel[1]);
-      const toF=F.indexOf(i[0]);
-      const toR=8-(+i[1]);
-      const movingPiece=board[fromR]&&board[fromR][fromF];
-      if(!movingPiece){sel=null;mark();return;}
-      // Guardar en historial
-      history.push({from:sel,to:i,piece:JSON.parse(JSON.stringify(movingPiece)),captured:board[toR]&&board[toR][toF]?JSON.parse(JSON.stringify(board[toR][toF])):null,prevTurn:turn});
-      // Mover pieza
-      board[toR][toF]=movingPiece;
-      board[fromR][fromF]=null;
-      // Cambiar turno
-      turn=turn==='w'?'b':'w';
-      sel=null;
-      mark();
-      render();
-      // Notificar al servicio
-      if(window.AndroidJS)AndroidJS.onMove(sel+i);
+      if(sel===i){
+        sel=null;
+        mark();
+        clearValidMoves();
+        return;
+      }
+      if(isValidMove(sel,i)){
+        const fromF=F.indexOf(sel[0]);
+        const fromR=8-(+sel[1]);
+        const toF=F.indexOf(i[0]);
+        const toR=8-(+i[1]);
+        const movingPiece=board[fromR]&&board[fromR][fromF];
+        if(!movingPiece){sel=null;mark();clearValidMoves();return;}
+        history.push({from:sel,to:i,piece:JSON.parse(JSON.stringify(movingPiece)),captured:board[toR]&&board[toR][toF]?JSON.parse(JSON.stringify(board[toR][toF])):null,prevTurn:turn});
+        board[toR][toF]=movingPiece;
+        board[fromR][fromF]=null;
+        turn=turn==='w'?'b':'w';
+        sel=null;
+        mark();
+        clearValidMoves();
+        render();
+        if(window.AndroidJS)AndroidJS.onMove(sel+i);
+      }else{
+        if(piece&&piece.w===(turn==='w')){
+          sel=i;
+          mark();
+          clearValidMoves();
+          showValidMoves(i);
+        }else{
+          sel=null;
+          mark();
+          clearValidMoves();
+        }
+      }
     }
   }catch(e){
     console.error('tap error:',e);
@@ -264,6 +371,7 @@ return{
       turn=last.prevTurn;
       sel=null;
       mark();
+      clearValidMoves();
       render();
     }catch(e){
       console.error('undo error:',e);

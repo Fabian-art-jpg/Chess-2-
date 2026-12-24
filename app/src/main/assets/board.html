@@ -138,18 +138,13 @@ const applyOptions=()=>{
 
 const initStockfishFromCode=()=>{
   try{
-    const b64=window.__stockfishBase64;
-    if(!b64||b64.length<100){
-      document.getElementById('engine').textContent='Motor: stockfish.js vacío';
+    const path=window.AndroidJS?window.AndroidJS.getStockfishPath():'';
+    if(!path||path.length<10){
+      document.getElementById('engine').textContent='Motor: ruta vacía';
       return;
     }
-    // Decodificar base64 a Uint8Array
-    const binary=atob(b64);
-    const bytes=new Uint8Array(binary.length);
-    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-    const blob=new Blob([bytes],{type:'application/javascript'});
-    const url=URL.createObjectURL(blob);
-    sfWorker=new Worker(url);
+    const fileUrl='file://'+path;
+    sfWorker=new Worker(fileUrl);
     sfWorker.onmessage=(e)=>{
       const line=(typeof e.data==='string')?e.data:(e.data&&e.data.data)||'';
       if(line==='uciok'){sfReady=true;applyOptions();document.getElementById('engine').textContent='Motor: Stockfish listo ✓';}
@@ -362,6 +357,17 @@ return{
       parse(INITIAL_FEN);render();
       initSettings();
       window.addEventListener('resize',drawArrows);
+      // Iniciar Stockfish después de que todo esté listo
+      setTimeout(()=>{
+        if(window.AndroidJS){
+          const path=window.AndroidJS.getStockfishPath();
+          if(path&&path.length>10){
+            initStockfishFromCode();
+          }else{
+            document.getElementById('engine').textContent='Motor: ruta no disponible';
+          }
+        }
+      },1000);
     }catch(e){console.error('init',e);}
   },
   initStockfishFromCode,

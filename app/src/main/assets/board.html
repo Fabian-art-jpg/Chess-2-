@@ -403,11 +403,9 @@ const initSettings=()=>{
       AndroidJS.downloadFile('stockfish','https://raw.githubusercontent.com/niclasberg/stockfish.js/master/stockfish.js');
     }
   });
-  btnDownloadMaia.addEventListener('click',()=>{
-    if(window.AndroidJS){
-      maiaStatus.textContent='Descargando...';
-      AndroidJS.downloadFile('maia','https://example.com/maia-1500.onnx');
-    }
+btnDownloadMaia.addEventListener('click',()=>{
+    maiaStatus.textContent='⚠️ Maia local requiere ONNX Runtime (en desarrollo)';
+    maiaStatus.style.color='#f2d33f';
   });
   
   closeBtn.addEventListener('click',()=>{panel.classList.remove('active');});

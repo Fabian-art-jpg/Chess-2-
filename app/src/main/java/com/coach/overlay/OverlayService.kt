@@ -32,6 +32,7 @@ class OverlayService : Service() {
     private var miniButton: Button? = null
     private var wm: WindowManager? = null
     private var isMinimized = false
+    private var miniButton: Button? = null
 
     inner class JS {
         @JavascriptInterface
@@ -210,36 +211,44 @@ class OverlayService : Service() {
         }
     }
 
-    private fun toggleMinimize() {
-        if (isMinimized) {
-            // Restaurar
-            miniButton?.let {
-                try { wm?.removeView(it) } catch (_: Exception) {}
-            }
-            miniButton = null
-            container?.let {
-                val density = resources.displayMetrics.density
-                val width = (340 * density).toInt()
-                val height = (560 * density).toInt()
-                val params = it.layoutParams as? WindowManager.LayoutParams ?: return
-                params.width = width
-                params.height = height
-                try {
-                    wm?.updateViewLayout(it, params)
-                } catch (e: Exception) {
-                    Log.e("COACH", "Error restoring", e)
-                }
-            }
-            isMinimized = false
-        } else {
-            // Minimizar
-            container?.let {
-                try { wm?.removeView(it) } catch (_: Exception) {}
-            }
-            createMiniButton()
-            isMinimized = true
+private fun toggleMinimize() {
+    val density = resources.displayMetrics.density
+    if (isMinimized) {
+        miniButton?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
+        miniButton = null
+        container?.let {
+            val params = it.layoutParams as? WindowManager.LayoutParams ?: return
+            params.width = (340 * density).toInt()
+            params.height = (560 * density).toInt()
+            try { wm?.updateViewLayout(it, params) } catch (_: Exception) {}
         }
+        isMinimized = false
+    } else {
+        container?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
+        val btn = Button(this).apply {
+            text = "♟"; textSize = 24f; setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#7c3aed"))
+            setPadding(0,0,0,0)
+            val s = (56 * density).toInt()
+            layoutParams = FrameLayout.LayoutParams(s, s)
+            elevation = 8f
+            setOnClickListener { toggleMinimize() }
+        }
+        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 20; y = 200 }
+        miniButton = btn
+        try { wm?.addView(btn, params) } catch (e: Exception) { Log.e("COACH", "mini", e) }
+        isMinimized = true
     }
+}
 
     override fun onDestroy() {
         super.onDestroy()

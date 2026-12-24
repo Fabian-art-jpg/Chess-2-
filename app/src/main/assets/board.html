@@ -20,8 +20,10 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 .sq.inaccuracy{box-shadow:inset 0 0 0 100vmax rgba(242,211,63,.5)}
 .sq.mistake{box-shadow:inset 0 0 0 100vmax rgba(246,155,47,.5)}
 .sq.blunder{box-shadow:inset 0 0 0 100vmax rgba(232,67,58,.55)}
-.sq.sel{outline:3px solid var(--ring);outline-offset:-3px;z-index:2}
-.sq.valid{background:rgba(39,201,63,.4)!important}
+/* >>> BORDES (no relleno) para selección / posibles / capturas <<< */
+.sq.sel{outline:3px solid rgba(39,201,63,1);outline-offset:-3px;z-index:3}
+.sq.valid{outline:3px solid rgba(120,220,140,.9);outline-offset:-3px;z-index:2}
+.sq.capture{outline:3px solid rgba(232,67,58,.95);outline-offset:-3px;z-index:2}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #status{width:min(94vw,400px);display:flex;justify-content:space-between;font-size:13px;margin-top:10px;color:#a78bfa}
 #engine{width:min(94vw,400px);font-size:12px;margin-top:6px;color:#7dd3fc;text-align:center}
@@ -57,11 +59,11 @@ const CoachBoard=(()=>{
 const F='abcdefgh';
 const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w';
+let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w',epTarget=null;
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 
-// ===== FUNCIONES AUXILIARES (jaque) =====
+// ===== AUX (jaque / en passant) =====
 const inB=(f,r)=>f>=0&&f<8&&r>=0&&r<8;
 const clone=b=>b.map(row=>row.map(p=>p?{t:p.t,w:p.w}:null));
 const findKing=(b,white)=>{
@@ -84,6 +86,7 @@ const parse=fen=>{
     const parts=fen.split(' ');
     const rows=parts[0].split('/');
     turn=parts[1]||'w';
+    epTarget=(parts[3]&&parts[3].length===2)?parts[3]:null;
     board=rows.map(row=>{
       const o=[];
       for(const c of row){
@@ -97,10 +100,11 @@ const parse=fen=>{
   }catch(e){
     console.error('parse error:',e);
     board=Array(8).fill(null).map(()=>Array(8).fill(null));
+    epTarget=null;
   }
 };
 
-// ===== VALIDACIÓN DE MOVIMIENTOS (con jaque) =====
+// ===== VALIDACIÓN (con jaque + en passant) =====
 const isValidMove=(from,to)=>{
   const ff=F.indexOf(from[0]),fr=8-(+from[1]);
   const tf=F.indexOf(to[0]),tr=8-(+to[1]);
@@ -113,9 +117,18 @@ const isValidMove=(from,to)=>{
   const df=Math.abs(tf-ff),dr=Math.abs(tr-fr);
   let ok=false;
   switch(p.t){
-    case 'p':{const dir=p.w?-1:1,start=p.w?6:1;
-      if(ff===tf&&!target){if(tr===fr+dir)ok=true;if(fr===start&&tr===fr+2*dir&&!board[fr+dir][ff])ok=true;}
-      if(df===1&&tr===fr+dir&&target)ok=true;break;}
+    case 'p':{
+      const dir=p.w?-1:1,start=p.w?6:1;
+      if(ff===tf&&!target){
+        if(tr===fr+dir)ok=true;
+        if(fr===start&&tr===fr+2*dir&&!board[fr+dir][ff])ok=true;
+      }
+      if(df===1&&tr===fr+dir){
+        if(target)ok=true;
+        else if(epTarget===to)ok=true; // captura al paso
+      }
+      break;
+    }
     case 'n':ok=(df===1&&dr===2)||(df===2&&dr===1);break;
     case 'k':ok=df<=1&&dr<=1;break;
     case 'r':if(ff===tf||fr===tr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(board[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
@@ -131,7 +144,7 @@ const isValidMove=(from,to)=>{
   return true;
 };
 
-// ===== RENDER =====
+// ===== RENDER (clases de borde) =====
 const render=()=>{
   try{
     const el=$b();
@@ -149,14 +162,12 @@ const render=()=>{
         const d=document.createElement('div');
         d.className='sq '+((dr+df)%2?'dark':'light');
         d.dataset.id=id(df,dr);
-        if(board[dr]&&board[dr][df]){
-          const p=board[dr][df];
-          const s=document.createElement('span');
-          s.className=p.w?'pw':'pb';
-          s.textContent=G[p.t];
-          d.appendChild(s);
+        const p=board[dr]&&board[dr][df];
+        if(p){const s=document.createElement('span');s.className=p.w?'pw':'pb';s.textContent=G[p.t];d.appendChild(s);}
+        if(sel&&isValidMove(sel,d.dataset.id)){
+          const isCap=(p&&p.w!==(turn==='w'))||(epTarget===d.dataset.id);
+          d.classList.add(isCap?'capture':'valid');
         }
-        if(sel&&isValidMove(sel,d.dataset.id)){d.classList.add('valid');}
         d.onclick=()=>tap(d.dataset.id);
         el.appendChild(d);
       }
@@ -168,7 +179,7 @@ const render=()=>{
   }
 };
 
-// ===== TAP (con coronación) =====
+// ===== TAP (con coronación + en passant) =====
 const tap=i=>{
   try{
     const f=F.indexOf(i[0]),r=8-(+i[1]);
@@ -183,10 +194,19 @@ const tap=i=>{
       const fromF=F.indexOf(sel[0]),fromR=8-(+sel[1]);
       const moving=board[fromR][fromF];
       const uci=sel+i;
-      history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn});
+      let epCaptured=null;
+      if(moving.t==='p'&&epTarget===i&&!board[r][f]){
+        // captura al paso: quito el peón enemigo que está en la misma fila del origen
+        epCaptured={piece:{...board[fromR][f]},r:fromR,f:f};
+        board[fromR][f]=null;
+      }
+      history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn,prevEp:epTarget,epCaptured:epCaptured});
       board[r][f]=moving;
       board[fromR][fromF]=null;
       if(moving.t==='p'&&(r===0||r===7))moving.t='q';
+      // actualizar casilla en passant
+      if(moving.t==='p'&&Math.abs(r-fromR)===2)epTarget=id(fromF,(fromR+r)/2);
+      else epTarget=null;
       turn=turn==='w'?'b':'w';
       sel=null;
       render();
@@ -219,80 +239,19 @@ const drawArrows=()=>{
     console.error('drawArrows error:',e);
   }
 };
+const clr=()=>{try{document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','good','inaccuracy','mistake','blunder'));}catch(e){}};
 
-const clr=()=>{
-  try{
-    document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','good','inaccuracy','mistake','blunder'));
-  }catch(e){}
-};
-
-// ===== API PÚBLICA =====
+// ===== API =====
 return{
-  init(){
-    try{
-      parse(INITIAL_FEN);
-      render();
-      window.addEventListener('resize',drawArrows);
-    }catch(e){
-      console.error('init error:',e);
-    }
-  },
-  setFen(f){
-    try{
-      parse(f);
-      clr();
-      render();
-    }catch(e){
-      console.error('setFen error:',e);
-    }
-  },
-  setLastMove(a,b){
-    try{
-      clr();
-      const sa=document.querySelector(`[data-id="${a}"]`);
-      const sb=document.querySelector(`[data-id="${b}"]`);
-      if(sa)sa.classList.add('last');
-      if(sb)sb.classList.add('last');
-    }catch(e){
-      console.error('setLastMove error:',e);
-    }
-  },
-  setEvalMoves(l){
-    try{
-      l.forEach(m=>{
-        const sq=document.querySelector(`[data-id="${m.to}"]`);
-        if(sq)sq.classList.add(m.cls);
-      });
-    }catch(e){
-      console.error('setEvalMoves error:',e);
-    }
-  },
-  showArrow(a,b,c){
-    try{
-      arrows.push({from:a,to:b,color:c});
-      drawArrows();
-    }catch(e){
-      console.error('showArrow error:',e);
-    }
-  },
-  clearArrows(){
-    try{
-      arrows=[];
-      drawArrows();
-    }catch(e){}
-  },
-  setEvalText(t){
-    try{document.getElementById('eval').textContent=t;}catch(e){}
-  },
-  setEngine(t){
-    try{document.getElementById('engine').textContent=t;}catch(e){}
-  },
-  flip(){
-    try{
-      flipped=!flipped;
-      render();
-    }catch(e){}
-  },
+  init(){try{parse(INITIAL_FEN);render();window.addEventListener('resize',drawArrows);}catch(e){console.error('init',e);}},
+  setFen(f){try{parse(f);clr();render();}catch(e){}},
+  setLastMove(a,b){try{clr();document.querySelector(`[data-id="${a}"]`)?.classList.add('last');document.querySelector(`[data-id="${b}"]`)?.classList.add('last');}catch(e){}},
+  setEvalMoves(l){try{l.forEach(m=>document.querySelector(`[data-id="${m.to}"]`)?.classList.add(m.cls));}catch(e){}},
+  showArrow(a,b,c){try{arrows.push({from:a,to:b,color:c});drawArrows();}catch(e){}},
+  clearArrows(){try{arrows=[];drawArrows();}catch(e){}},
+  setEvalText(t){try{document.getElementById('eval').textContent=t;}catch(e){}},
+  setEngine(t){try{document.getElementById('engine').textContent=t;}catch(e){}},
+  flip(){try{flipped=!flipped;render();}catch(e){}},
   undo(){
     try{
       if(history.length===0)return;
@@ -301,26 +260,14 @@ return{
       const toF=F.indexOf(last.to[0]),toR=8-(+last.to[1]);
       board[fromR][fromF]=last.piece;
       board[toR][toF]=last.captured;
+      if(last.epCaptured)board[last.epCaptured.r][last.epCaptured.f]=last.epCaptured.piece;
       turn=last.prevTurn;
+      epTarget=last.prevEp;
       sel=null;
       render();
-    }catch(e){
-      console.error('undo error:',e);
-    }
+    }catch(e){console.error('undo',e);}
   },
-  reset(){
-    try{
-      history=[];
-      arrows=[];
-      flipped=false;
-      sel=null;
-      parse(INITIAL_FEN);
-      clr();
-      render();
-    }catch(e){
-      console.error('reset error:',e);
-    }
-  },
+  reset(){try{history=[];arrows=[];flipped=false;sel=null;epTarget=null;parse(INITIAL_FEN);clr();render();}catch(e){}},
   getFen(){
     try{
       let fen='';
@@ -329,18 +276,13 @@ return{
         for(let f=0;f<8;f++){
           const p=board[r][f];
           if(!p)empty++;
-          else{
-            if(empty>0){fen+=empty;empty=0;}
-            fen+=p.w?p.t.toUpperCase():p.t;
-          }
+          else{if(empty>0){fen+=empty;empty=0;}fen+=p.w?p.t.toUpperCase():p.t;}
         }
         if(empty>0)fen+=empty;
         if(r<7)fen+='/';
       }
-      return fen+' '+turn+' - - 0 1';
-    }catch(e){
-      return INITIAL_FEN;
-    }
+      return fen+' '+turn+' - '+(epTarget||'-')+' 0 1';
+    }catch(e){return INITIAL_FEN;}
   }
 };
 })();

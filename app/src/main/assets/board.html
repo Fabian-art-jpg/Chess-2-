@@ -61,8 +61,18 @@ h2{color:#a78bfa;font-size:14px;margin-bottom:8px;letter-spacing:1px}
 <div id="settings-panel">
   <h3>⚙️ Configuración</h3>
   <div class="setting-group">
-    <label>🤖 Motor de análisis</label>
-    <div class="setting-row"><label>Profundidad: <span id="depth-val">3</span></label><input type="range" id="depth" min="1" max="5" value="3"></div>
+    <label>🤖 Motor</label>
+    <div class="setting-row"><label>Personalidad</label>
+      <select id="mode">
+        <option value="normal">Normal</option>
+        <option value="aggressive">Agresivo</option>
+        <option value="positional">Posicional</option>
+        <option value="theoretical">Teórico</option>
+      </select>
+    </div>
+    <div class="setting-row"><label>Profundidad: <span id="depth-val">4</span></label><input type="range" id="depth" min="1" max="6" value="4"></div>
+    <div class="setting-row"><label>ELO humano: <span id="elo-val">1500</span></label><input type="range" id="elo" min="800" max="2800" step="50" value="1500"></div>
+    <div class="setting-row" style="font-size:11px;color:#7dd3fc"><label>🟢 motor &nbsp; 🔵 humano (según ELO)</label></div>
   </div>
   <button id="close-settings">Cerrar</button>
 </div>
@@ -72,16 +82,17 @@ const CoachBoard=(()=>{
 const F='abcdefgh';
 const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const INITIAL_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-let board=[],sel=null,arrows=[],flipped=false,history=[],turn='w',epTarget=null;
+const MATE=90000;
+let board=[],sel=null,flipped=false,history=[],turn='w',epTarget=null;
 let castling={wK:true,wQ:true,bK:true,bQ:true};
-let settings={depth:3};
+let settings={depth:4,elo:1500,mode:'normal'};
 let currentEval=0;
-let bestMoveArrow=null;
+let bestMoveArrow=null,humanMoveArrow=null;
 let lastMoveFrom=null,lastMoveTo=null;
+let searchTimer=null;
 const $b=()=>document.getElementById('board');
 const id=(f,r)=>F[f]+(8-r);
 
-// ===== VALORES DE PIEZAS =====
 const PIECE_VALUES={p:100,n:320,b:330,r:500,q:900,k:20000};
 const PST={
   p:[[0,0,0,0,0,0,0,0],[50,50,50,50,50,50,50,50],[10,10,20,30,30,20,10,10],[5,5,10,25,25,10,5,5],[0,0,0,20,20,0,0,0],[5,-5,-10,0,0,-10,-5,5],[5,10,10,-20,-20,10,10,5],[0,0,0,0,0,0,0,0]],
@@ -90,6 +101,12 @@ const PST={
   r:[[0,0,0,0,0,0,0,0],[5,10,10,10,10,10,10,5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[0,0,0,5,5,0,0,0]],
   q:[[-20,-10,-10,-5,-5,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,5,5,5,0,-10],[-5,0,5,5,5,5,0,-5],[0,0,5,5,5,5,0,-5],[-10,5,5,5,5,5,0,-10],[-10,0,5,0,0,0,0,-10],[-20,-10,-10,-5,-5,-10,-10,-20]],
   k:[[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-20,-30,-30,-40,-40,-30,-30,-20],[-10,-20,-20,-20,-20,-20,-20,-10],[20,20,0,0,0,0,20,20],[20,30,10,0,0,10,30,20]]
+};
+const WEIGHTS={
+  normal:{mat:1,pst:1,mob:1,pawn:1,king:1,center:1,bp:1,atk:1,dev:1},
+  aggressive:{mat:1,pst:1,mob:1.4,pawn:0.7,king:0.8,center:1.1,bp:1,atk:2.0,dev:1.1},
+  positional:{mat:1,pst:1.1,mob:0.9,pawn:1.6,king:1.5,center:1.3,bp:1.4,atk:0.7,dev:1},
+  theoretical:{mat:1,pst:1,mob:1.1,pawn:1,king:1,center:1.6,bp:1.1,atk:1,dev:1.8}
 };
 
 const inB=(f,r)=>f>=0&&f<8&&r>=0&&r<8;
@@ -104,154 +121,190 @@ const isAttacked=(b,f,r,byWhite)=>{
   for(const[df,dr]of[[1,1],[1,-1],[-1,1],[-1,-1]]){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const p=b[nr][nf];if(p){if(p.w===byWhite&&(p.t==='b'||p.t==='q'))return true;break;}nf+=df;nr+=dr;}}
   return false;
 };
-const canCastle=(b,white,long,castlingRights)=>{
-  const r=white?7:0;const kF=4,kR=r;const king=b[kR][kF];
-  if(!king||king.t!=='k'||king.w!==white)return false;
-  const rights=white?(long?castlingRights.wQ:castlingRights.wK):(long?castlingRights.bQ:castlingRights.bK);
-  if(!rights)return false;
-  const rookF=long?0:7;const rook=b[r][rookF];
-  if(!rook||rook.t!=='r'||rook.w!==white)return false;
-  const between=long?[1,2,3]:[5,6];
-  for(const bf of between){if(b[r][bf])return false;}
-  const enemy=!white;const path=long?[4,3,2]:[4,5,6];
-  for(const pf of path){if(isAttacked(b,pf,r,enemy))return false;}
-  return true;
-};
+const isCheck=(b,white)=>{const k=findKing(b,white);return k?isAttacked(b,k[0],k[1],!white):false;};
 
-// ===== EVALUACIÓN =====
-const evaluate=(b,whiteToMove)=>{
-  let score=0;
-  for(let r=0;r<8;r++){
-    for(let f=0;f<8;f++){
-      const p=b[r][f];
-      if(!p)continue;
-      const val=PIECE_VALUES[p.t];
-      const pst=PST[p.t];
-      const pstVal=p.w?pst[r][f]:pst[7-r][f];
-      if(p.w)score+=val+pstVal;
-      else score-=val+pstVal;
-    }
-  }
-  return whiteToMove?score:-score;
-};
-
-// ===== GENERAR MOVIMIENTOS =====
-const generateMoves=(b,white,castlingRights,ep)=>{
-  const moves=[];
-  for(let r=0;r<8;r++){
-    for(let f=0;f<8;f++){
-      const p=b[r][f];
-      if(!p||p.w!==white)continue;
-      const from=id(f,r);
-      for(let tr=0;tr<8;tr++){
-        for(let tf=0;tf<8;tf++){
-          const to=id(tf,tr);
-          if(isValidMoveForEngine(b,from,to,white,castlingRights,ep)){
-            moves.push({from,to});
-          }
-        }
+const pseudoMoves=(b,white,castlingRights,ep)=>{
+  const out=[];
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+    const p=b[r][f];if(!p||p.w!==white)continue;
+    const from=id(f,r);
+    const add=(tf,tr)=>out.push({from,to:id(tf,tr),piece:p.t,white,cap:b[tr][tf]?b[tr][tf].t:null});
+    if(p.t==='p'){
+      const dir=p.w?-1:1,start=p.w?6:1;
+      const nr=r+dir;if(inB(f,nr)&&!b[nr][f]){add(f,nr);const nr2=r+2*dir;if(r===start&&!b[nr2][f])add(f,nr2);}
+      for(const df of[-1,1]){const nf=f+df;if(inB(nf,nr)){const t=b[nr][nf];if(t&&t.w!==white)add(nf,nr);else if(ep===id(nf,nr))add(nf,nr);}}
+    }else if(p.t==='n'){
+      for(const[df,dr]of[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){const nf=f+df,nr=r+dr;if(inB(nf,nr)){const t=b[nr][nf];if(!t||t.w!==white)add(nf,nr);}}
+    }else if(p.t==='k'){
+      for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){if(!df&&!dr)continue;const nf=f+df,nr=r+dr;if(inB(nf,nr)){const t=b[nr][nf];if(!t||t.w!==white)add(nf,nr);}}
+      const row=white?7:0;
+      if(r===row&&f===4){
+        if((white?castlingRights.wK:castlingRights.bK)&&!b[row][5]&&!b[row][6]&&b[row][7]&&b[row][7].t==='r'&&b[row][7].w===white&&!isAttacked(b,4,row,!white)&&!isAttacked(b,5,row,!white)&&!isAttacked(b,6,row,!white))add(6,row);
+        if((white?castlingRights.wQ:castlingRights.bQ)&&!b[row][3]&&!b[row][2]&&!b[row][1]&&b[row][0]&&b[row][0].t==='r'&&b[row][0].w===white&&!isAttacked(b,4,row,!white)&&!isAttacked(b,3,row,!white)&&!isAttacked(b,2,row,!white))add(2,row);
       }
-    }
-  }
-  return moves;
-};
-
-const isValidMoveForEngine=(b,from,to,white,castlingRights,ep)=>{
-  const ff=F.indexOf(from[0]),fr=8-(+from[1]);
-  const tf=F.indexOf(to[0]),tr=8-(+to[1]);
-  if(!inB(ff,fr)||!inB(tf,tr))return false;
-  const p=b[fr][ff];if(!p)return false;if(p.w!==white)return false;
-  const target=b[tr][tf];if(target&&target.w===white)return false;
-  const df=Math.abs(tf-ff),dr=Math.abs(tr-fr);let ok=false;
-  switch(p.t){
-    case 'p':{const dir=p.w?-1:1,start=p.w?6:1;if(ff===tf&&!target){if(tr===fr+dir)ok=true;if(fr===start&&tr===fr+2*dir&&!b[fr+dir][ff])ok=true;}if(df===1&&tr===fr+dir){if(target)ok=true;else if(ep===to)ok=true;}break;}
-    case 'n':ok=(df===1&&dr===2)||(df===2&&dr===1);break;
-    case 'k':{if(df<=1&&dr<=1)ok=true;else if(df===2&&dr===0){const long=tf<ff;ok=canCastle(b,white,long,castlingRights);}break;}
-    case 'r':if(ff===tf||fr===tr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(b[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
-    case 'b':if(df===dr){const sf=tf>ff?1:-1,sr=tr>fr?1:-1;let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(b[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
-    case 'q':if(ff===tf||fr===tr||df===dr){const sf=ff===tf?0:(tf>ff?1:-1),sr=fr===tr?0:(tr>fr?1:-1);let r=fr+sr,f=ff+sf,clear=true;while(r!==tr||f!==tf){if(b[r][f])clear=false;r+=sr;f+=sf;}ok=clear;}break;
-  }
-  if(!ok)return false;
-  const test=clone(b);test[tr][tf]=test[fr][ff];test[fr][ff]=null;
-  if(p.t==='p'&&(tr===0||tr===7))test[tr][tf]={t:'q',w:p.w};
-  const k=findKing(test,white);
-  if(k&&isAttacked(test,k[0],k[1],!white))return false;
-  return true;
-};
-
-// ===== MINIMAX =====
-const minimax=(b,depth,alpha,beta,maximizing,white,castlingRights,ep)=>{
-  if(depth===0)return evaluate(b,white);
-  const moves=generateMoves(b,white,castlingRights,ep);
-  if(moves.length===0)return maximizing?-99999:99999;
-  if(maximizing){
-    let maxEval=-Infinity;
-    for(const move of moves){
-      const newB=clone(b);
-      const ff=F.indexOf(move.from[0]),fr=8-(+move.from[1]);
-      const tf=F.indexOf(move.to[0]),tr=8-(+move.to[1]);
-      newB[tr][tf]=newB[fr][ff];newB[fr][ff]=null;
-      const eval=minimax(newB,depth-1,alpha,beta,false,!white,castlingRights,ep);
-      maxEval=Math.max(maxEval,eval);
-      alpha=Math.max(alpha,eval);
-      if(beta<=alpha)break;
-    }
-    return maxEval;
-  }else{
-    let minEval=Infinity;
-    for(const move of moves){
-      const newB=clone(b);
-      const ff=F.indexOf(move.from[0]),fr=8-(+move.from[1]);
-      const tf=F.indexOf(move.to[0]),tr=8-(+move.to[1]);
-      newB[tr][tf]=newB[fr][ff];newB[fr][ff]=null;
-      const eval=minimax(newB,depth-1,alpha,beta,true,!white,castlingRights,ep);
-      minEval=Math.min(minEval,eval);
-      beta=Math.min(beta,eval);
-      if(beta<=alpha)break;
-    }
-    return minEval;
-  }
-};
-
-const findBestMove=(b,white,castlingRights,ep,depth)=>{
-  const moves=generateMoves(b,white,castlingRights,ep);
-  if(moves.length===0)return null;
-  let bestMove=null;
-  let bestEval=white?-Infinity:Infinity;
-  for(const move of moves){
-    const newB=clone(b);
-    const ff=F.indexOf(move.from[0]),fr=8-(+move.from[1]);
-    const tf=F.indexOf(move.to[0]),tr=8-(+move.to[1]);
-    newB[tr][tf]=newB[fr][ff];newB[fr][ff]=null;
-    const eval=minimax(newB,depth-1,-Infinity,Infinity,!white,!white,castlingRights,ep);
-    if(white){
-      if(eval>bestEval){bestEval=eval;bestMove=move;}
     }else{
-      if(eval<bestEval){bestEval=eval;bestMove=move;}
+      const dirs=p.t==='r'?[[0,1],[0,-1],[1,0],[-1,0]]:p.t==='b'?[[1,1],[1,-1],[-1,1],[-1,-1]]:[[0,1],[0,-1],[1,0],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+      for(const[df,dr]of dirs){let nf=f+df,nr=r+dr;while(inB(nf,nr)){const t=b[nr][nf];if(!t)add(nf,nr);else{if(t.w!==white)add(nf,nr);break;}nf+=df;nr+=dr;}}
     }
   }
-  return{move:bestMove,eval:bestEval};
+  return out;
+};
+const legalMoves=(b,white,castlingRights,ep)=>{
+  const res=[];
+  for(const m of pseudoMoves(b,white,castlingRights,ep)){
+    const ff=F.indexOf(m.from[0]),fr=8-(+m.from[1]),tf=F.indexOf(m.to[0]),tr=8-(+m.to[1]);
+    const nb=clone(b);nb[tr][tf]=nb[fr][ff];nb[fr][ff]=null;
+    if(m.piece==='p'&&(tr===0||tr===7))nb[tr][tf]={t:'q',w:white};
+    if(m.piece==='k'){if(ff===4&&tf===6){nb[white?7:0][5]=nb[white?7:0][7];nb[white?7:0][7]=null;}if(ff===4&&tf===2){nb[white?7:0][3]=nb[white?7:0][0];nb[white?7:0][0]=null;}}
+    const k=findKing(nb,white);if(k&&!isAttacked(nb,k[0],k[1],!white))res.push(m);
+  }
+  return res;
+};
+const orderMoves=(moves)=>{
+  for(const m of moves){
+    let s=0;
+    if(m.cap)s+=10*PIECE_VALUES[m.cap]-PIECE_VALUES[m.piece];
+    if(m.piece==='p'&&(m.to[1]==='1'||m.to[1]==='8'))s+=800;
+    m._s=s;
+  }
+  moves.sort((a,b)=>b._s-a._s);
+};
+const applyMove=(b,m)=>{
+  const ff=F.indexOf(m.from[0]),fr=8-(+m.from[1]),tf=F.indexOf(m.to[0]),tr=8-(+m.to[1]);
+  const nb=clone(b);nb[tr][tf]=nb[fr][ff];nb[fr][ff]=null;
+  if(m.piece==='p'&&(tr===0||tr===7))nb[tr][tf]={t:'q',w:m.white};
+  if(m.piece==='k'){if(ff===4&&tf===6){nb[m.white?7:0][5]=nb[m.white?7:0][7];nb[m.white?7:0][7]=null;}if(ff===4&&tf===2){nb[m.white?7:0][3]=nb[m.white?7:0][0];nb[m.white?7:0][0]=null;}}
+  return nb;
 };
 
-const analyzePosition=(fen)=>{
+// ===== EVALUACIÓN PONDERADA =====
+const attackCount=(b,f,r,p)=>{
+  let c=0;
+  if(p.t==='p'){const d=p.w?-1:1;for(const df of[-1,1]){const nf=f+df,nr=r+d;if(inB(nf,nr))c++;}return c;}
+  if(p.t==='n'){for(const[df,dr]of[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){const nf=f+df,nr=r+dr;if(inB(nf,nr))c++;}return c;}
+  if(p.t==='k'){for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){if(!df&&!dr)continue;const nf=f+df,nr=r+dr;if(inB(nf,nr))c++;}return c;}
+  const dirs=p.t==='r'?[[0,1],[0,-1],[1,0],[-1,0]]:p.t==='b'?[[1,1],[1,-1],[-1,1],[-1,-1]]:[[0,1],[0,-1],[1,0],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+  for(const[df,dr]of dirs){let nf=f+df,nr=r+dr;while(inB(nf,nr)){c++;if(b[nr][nf])break;nf+=df;nr+=dr;}}
+  return c;
+};
+const evaluate=(b,weights)=>{
+  let score=0,mobW=0,mobB=0,devW=0,devB=0,bpW=0,bpB=0,atkW=0,atkB=0;
+  const colW=[0,0,0,0,0,0,0,0],colB=[0,0,0,0,0,0,0,0];
+  const kw=findKing(b,true),kb=findKing(b,false);
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+    const p=b[r][f];if(!p)continue;
+    const val=PIECE_VALUES[p.t]+(p.w?PST[p.t][r][f]:PST[p.t][7-r][f]);
+    score+=p.w?val:-val;
+    const atk=attackCount(b,f,r,p);
+    if(p.w)mobW+=atk;else mobB+=atk;
+    if(p.t==='p'){if(p.w)colW[f]++;else colB[f]++;}
+    if(p.t==='b'){if(p.w)bpW++;else bpB++;}
+    if((p.t==='n'||p.t==='b')&&((p.w&&(r===7||r===6))||(!p.w&&(r===0||r===1)))){if(p.w)devW++;else devB++;}
+    if(kw&&p.w!==true){for(const[df,dr]of[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]){const nf=kw[0]+df,nr=kw[1]+dr;if(inB(nf,nr)&&b[nr][nf]===p)atkW++;}}
+    if(kb&&p.w!==false){for(const[df,dr]of[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]){const nf=kb[0]+df,nr=kb[1]+dr;if(inB(nf,nr)&&b[nr][nf]===p)atkB++;}}
+  }
+  // centro
+  let cenW=0,cenB=0;
+  for(const[r]of[[3],[4]])for(const[f]of[[3],[4]]){const p=b[r][f];if(p){if(p.w)cenW++;else cenB++;}}
+  for(const[r]of[[6],[1]])for(const[f]of[[3],[4]]){const p=b[r][f];if(p&&p.t==='p'){if(p.w)cenW++;else cenB++;}}
+  // estructura de peones
+  let pw=0,pb=0;
+  for(let f=0;f<8;f++){
+    if(colW[f]>1)pw-=(colW[f]-1)*15;
+    if(colB[f]>1)pb-=(colB[f]-1)*15;
+    if(colW[f]>0){const adj=(f>0&&colW[f-1]>0)||(f<7&&colW[f+1]>0);if(!adj)pw-=12;}
+    if(colB[f]>0){const adj=(f>0&&colB[f-1]>0)||(f<7&&colB[f+1]>0);if(!adj)pb-=12;}
+    for(let r=0;r<8;r++){const p=b[r][f];if(p&&p.t==='p'){const dir=p.w?-1:1;let passed=true;for(let rr=r+dir;rr>=0&&rr<8;rr+=dir){const q=b[rr][f];if(q&&q.t==='p'&&q.w!==p.w)passed=false;}if(passed){const adv=p.w?(7-r):r;if(p.w)pw+=20+adv*8;else pb+=20+adv*8;}}}
+  }
+  // seguridad del rey (medio juego)
+  let ksW=0,ksB=0;
+  if(kw){let shield=0;for(const df of[-1,0,1]){const nf=kw[0]+df;if(inB(nf,5)){const q=b[5][nf];if(q&&q.t==='p'&&q.w)shield++;}}ksW+=shield*12;if(kw[1]<6)ksW-=30;}
+  if(kb){let shield=0;for(const df of[-1,0,1]){const nf=kb[0]+df;if(inB(nf,2)){const q=b[2][nf];if(q&&q.t==='p'&&q.w===false)shield++;}}ksB+=shield*12;if(kb[1]>1)ksB-=30;}
+  const devBonus=(devW-devB)*8;
+  const bpBonus=(bpW>=2?30:0)-(bpB>=2?30:0);
+  const total=(score*weights.mat)+((mobW-mobB)*2*weights.mob)+((pw-pb)*weights.pawn)+((ksW-ksB)*weights.king)+((cenW-cenB)*10*weights.center)+bpBonus*weights.bp+((atkW-atkB)*4*weights.atk)+devBonus*weights.dev;
+  return total;
+};
+const evalSide=(b,white,weights)=>white?evaluate(b,weights):-evaluate(b,weights);
+
+// ===== QUIESCENCE + NEGAMAX =====
+const quiescence=(b,alpha,beta,white,weights,dl)=>{
+  const stand=evalSide(b,white,weights);
+  if(stand>=beta)return beta;
+  if(stand>alpha)alpha=stand;
+  if(Date.now()>dl)return alpha;
+  const caps=pseudoMoves(b,white,castling,epTarget).filter(m=>m.cap||m.piece==='p'&&(m.to[1]==='1'||m.to[1]==='8'));
+  orderMoves(caps);
+  for(const m of caps){
+    const nb=applyMove(b,m);
+    const k=findKing(nb,white);if(k&&isAttacked(nb,k[0],k[1],!white))continue;
+    const s=-quiescence(nb,-beta,-alpha,!white,weights,dl);
+    if(s>=beta)return beta;
+    if(s>alpha)alpha=s;
+  }
+  return alpha;
+};
+const negamax=(b,depth,alpha,beta,white,weights,dl,ply)=>{
+  if(depth<=0)return quiescence(b,alpha,beta,white,weights,dl);
+  if(Date.now()>dl)return evalSide(b,white,weights);
+  const moves=legalMoves(b,white,castling,epTarget);
+  if(moves.length===0)return isCheck(b,white)?-(MATE-ply):0;
+  orderMoves(moves);
+  let best=-Infinity;
+  for(const m of moves){
+    const nb=applyMove(b,m);
+    const s=-negamax(nb,depth-1,-beta,-alpha,!white,weights,dl,ply+1);
+    if(s>best)best=s;
+    if(best>alpha)alpha=best;
+    if(alpha>=beta)break;
+  }
+  return best;
+};
+const searchRoot=(white,weights,maxDepth,dl)=>{
+  const moves=legalMoves(board,white,castling,epTarget);
+  if(moves.length===0)return[];
+  orderMoves(moves);
+  let scored=moves.map(m=>({m,score:-Infinity}));
+  for(let d=1;d<=maxDepth;d++){
+    if(Date.now()>dl)break;
+    scored.sort((a,b)=>b.score-a.score);
+    for(const it of scored){
+      const nb=applyMove(board,it.m);
+      const s=-negamax(nb,d-1,-Infinity,Infinity,!white,weights,dl,1);
+      it.score=s;
+    }
+  }
+  scored.sort((a,b)=>b.score-a.score);
+  return scored;
+};
+const gauss=()=>{let u=0,v=0;while(u===0)u=Math.random();while(v===0)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
+const sigmaFromElo=(elo)=>Math.max(8,250-(elo-800)*(242/2000));
+
+const analyzePosition=()=>{
   document.getElementById('engine').textContent='Motor: analizando...';
-  setTimeout(()=>{
-    const result=findBestMove(board,turn==='w',castling,epTarget,settings.depth);
-    if(result&&result.move){
-      currentEval=result.eval;
-      const evalStr=(result.eval/100).toFixed(2);
-      document.getElementById('eval').textContent=`Eval: ${result.eval>0?'+':''}${evalStr}`;
-      bestMoveArrow={from:result.move.from,to:result.move.to};
-      drawArrows();
-      document.getElementById('engine').textContent='Motor: análisis completo ✓';
-    }else{
-      document.getElementById('engine').textContent='Motor: sin movimientos';
-    }
+  if(searchTimer)clearTimeout(searchTimer);
+  searchTimer=setTimeout(()=>{
+    const white=turn==='w';
+    const weights=WEIGHTS[settings.mode]||WEIGHTS.normal;
+    const dl=Date.now()+1300;
+    const scored=searchRoot(white,weights,settings.depth,dl);
+    if(!scored.length){document.getElementById('engine').textContent='Motor: sin movimientos';return;}
+    const motor=scored[0];
+    currentEval=motor.score;
+    const ev=(motor.score/100).toFixed(2);
+    document.getElementById('eval').textContent=`Eval: ${motor.score>0?'+':''}${ev}`;
+    bestMoveArrow={from:motor.m.from,to:motor.m.to};
+    const sigma=sigmaFromElo(settings.elo);
+    let human=motor,hs=-Infinity;
+    for(const it of scored){const n=it.score+gauss()*sigma;if(n>hs){hs=n;human=it;}}
+    humanMoveArrow=(human.m.from===motor.m.from&&human.m.to===motor.m.to)?null:{from:human.m.from,to:human.m.to};
+    drawArrows();
+    document.getElementById('engine').textContent=`Motor: ${settings.mode} ✓ (d${settings.depth})`;
   },10);
 };
 
-const classifyMove=(prevEval,newEval,moveFrom,moveTo,bestMove)=>{
-  if(bestMove&&moveFrom===bestMove.from&&moveTo===bestMove.to)return{icon:'✔',cls:'best'};
+const classifyMove=(prevEval,newEval,moveFrom,moveTo,motorBest)=>{
+  if(motorBest&&moveFrom===motorBest.from&&moveTo===motorBest.to)return{icon:'✔',cls:'best'};
   const diff=Math.abs(newEval-prevEval)/100;
   if(diff<0.3)return{icon:'✔',cls:'best'};
   if(diff<0.8)return{icon:'?',cls:'inaccuracy'};
@@ -263,7 +316,7 @@ const parse=fen=>{
   try{
     const parts=fen.split(' ');const rows=parts[0].split('/');turn=parts[1]||'w';
     const cs=parts[2]||'-';castling={wK:cs.includes('K'),wQ:cs.includes('Q'),bK:cs.includes('k'),bQ:cs.includes('q')};
-    epTarget=(parts[3]&&parts[3].length===2)?parts[3]:null;
+    epTarget=(parts[3]&&parts[3].length===2&&parts[3]!=='-')?parts[3]:null;
     board=rows.map(row=>{const o=[];for(const c of row){if(/\d/.test(c))for(let i=0;i<+c;i++)o.push(null);else o.push({t:c.toLowerCase(),w:c===c.toUpperCase()});}while(o.length<8)o.push(null);return o.slice(0,8);});
     while(board.length<8)board.push(new Array(8).fill(null));
   }catch(e){board=Array(8).fill(null).map(()=>Array(8).fill(null));epTarget=null;castling={wK:true,wQ:true,bK:true,bQ:true};}
@@ -288,12 +341,25 @@ const isValidMove=(from,to)=>{
   const k=findKing(test,p.w);if(k&&isAttacked(test,k[0],k[1],!p.w))return false;
   return true;
 };
+const canCastle=(b,white,long,cr)=>{
+  const r=white?7:0;const king=b[r][4];
+  if(!king||king.t!=='k'||king.w!==white)return false;
+  const rights=white?(long?cr.wQ:cr.wK):(long?cr.bQ:cr.bK);
+  if(!rights)return false;
+  const rookF=long?0:7;const rook=b[r][rookF];
+  if(!rook||rook.t!=='r'||rook.w!==white)return false;
+  const between=long?[1,2,3]:[5,6];
+  for(const bf of between){if(b[r][bf])return false;}
+  const enemy=!white;const path=long?[4,3,2]:[4,5,6];
+  for(const pf of path){if(isAttacked(b,pf,r,enemy))return false;}
+  return true;
+};
 const render=()=>{
   try{
     const el=$b();if(!el)return;
     if(sel){const sf=F.indexOf(sel[0]),sr=8-(+sel[1]);const sp=board[sr]&&board[sr][sf];if(!sp||sp.w!==(turn==='w')){sel=null;}}
     el.innerHTML='';
-    for(let r=0;r<8;r++){for(let f=0;f<8;f++){
+    for(let r=0;r<8;r++)for(let f=0;f<8;f++){
       const dr=flipped?7-r:r,df=flipped?7-f:f;
       const d=document.createElement('div');d.className='sq '+((dr+df)%2?'dark':'light');d.dataset.id=id(df,dr);
       const p=board[dr]&&board[dr][df];if(p){const s=document.createElement('span');s.className=p.w?'pw':'pb';s.textContent=G[p.t];d.appendChild(s);}
@@ -307,7 +373,7 @@ const render=()=>{
       if(lastMoveTo&&d.dataset.id===lastMoveTo)d.classList.add('last');
       d.onclick=()=>tap(d.dataset.id);
       el.appendChild(d);
-    }}
+    }
     drawArrows();
     document.getElementById('turn').textContent='Turno: '+(turn==='w'?'Blancas':'Negras');
   }catch(e){console.error('render error:',e);}
@@ -320,13 +386,13 @@ const tap=i=>{
     if(sel===i){sel=null;render();return;}
     if(isValidMove(sel,i)){
       const fromF=F.indexOf(sel[0]),fromR=8-(+sel[1]);const moving=board[fromR][fromF];const uci=sel+i;
-      const prevEval=currentEval;
+      const prevEval=currentEval;const prevBest=bestMoveArrow?{...bestMoveArrow}:null;
       let epCaptured=null;
       if(moving.t==='p'&&epTarget===i&&!board[r][f]){epCaptured={piece:{...board[fromR][f]},r:fromR,f:f};board[fromR][f]=null;}
       let rookMove=null;
       if(moving.t==='k'&&Math.abs(f-fromF)===2){const long=f<fromF;const rookFromF=long?0:7,rookToF=long?3:5;const rook=board[r][rookFromF];rookMove={from:id(rookFromF,r),to:id(rookToF,r),piece:{...rook}};board[r][rookToF]=rook;board[r][rookFromF]=null;}
       const prevCastling={...castling};
-      history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn,prevEp:epTarget,epCaptured:epCaptured,rookMove:rookMove,prevCastling:prevCastling,prevEval:prevEval,bestMove:bestMoveArrow?{...bestMoveArrow}:null});
+      history.push({from:sel,to:i,piece:{...moving},captured:board[r][f]?{...board[r][f]}:null,prevTurn:turn,prevEp:epTarget,epCaptured:epCaptured,rookMove:rookMove,prevCastling:prevCastling,prevEval:prevEval,bestMove:prevBest});
       board[r][f]=moving;board[fromR][fromF]=null;
       if(moving.t==='p'&&(r===0||r===7))moving.t='q';
       if(moving.t==='p'&&Math.abs(r-fromR)===2)epTarget=id(fromF,(fromR+r)/2);else epTarget=null;
@@ -336,11 +402,11 @@ const tap=i=>{
       lastMoveFrom=sel;lastMoveTo=i;
       turn=turn==='w'?'b':'w';sel=null;render();
       if(window.AndroidJS)AndroidJS.onMove(uci);
-      analyzePosition(getFen());
+      analyzePosition();
       setTimeout(()=>{
-        const cls=classifyMove(prevEval,currentEval,sel,i,bestMoveArrow);
+        const cls=classifyMove(prevEval,currentEval,prevBest?prevBest.from:null,prevBest?prevBest.to:null,prevBest);
         showClassificationIcon({from:lastMoveFrom,to:lastMoveTo,...cls});
-      },100);
+      },150);
     }else{if(piece&&piece.w===(turn==='w')){sel=i;render();}else{sel=null;render();}}
   }catch(e){console.error('tap error:',e);}
 };
@@ -362,20 +428,26 @@ const drawArrows=()=>{
     const sz=be.clientWidth;if(!sz){requestAnimationFrame(drawArrows);return;}
     svg.setAttribute('viewBox',`0 0 ${sz} ${sz}`);const c=sz/8;
     const xy=i=>{const f=F.indexOf(i[0]),r=8-(+i[1]);return[f*c+c/2,r*c+c/2];};
-    const arrowList=[];
-    if(bestMoveArrow)arrowList.push({from:bestMoveArrow.from,to:bestMoveArrow.to,color:'#27c93f'});
-    svg.innerHTML=arrowList.map(a=>{const[x1,y1]=xy(a.from),[x2,y2]=xy(a.to);const col=a.color;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${c*0.14}" stroke-linecap="round" opacity="0.9"/><circle cx="${x2}" cy="${y2}" r="${c*0.18}" fill="${col}" opacity="0.9"/>`;}).join('');
+    const list=[];
+    if(bestMoveArrow)list.push({from:bestMoveArrow.from,to:bestMoveArrow.to,color:'#27c93f'});
+    if(humanMoveArrow)list.push({from:humanMoveArrow.from,to:humanMoveArrow.to,color:'#3b82f6'});
+    svg.innerHTML=list.map(a=>{const[x1,y1]=xy(a.from),[x2,y2]=xy(a.to);const col=a.color;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${c*0.14}" stroke-linecap="round" opacity="0.9"/><circle cx="${x2}" cy="${y2}" r="${c*0.18}" fill="${col}" opacity="0.9"/>`;}).join('');
   }catch(e){console.error('drawArrows error:',e);}
 };
 const clr=()=>{try{document.querySelectorAll('.sq').forEach(s=>s.classList.remove('last','best','good','inaccuracy','mistake','blunder'));document.querySelectorAll('.icon').forEach(el=>el.remove());}catch(e){}};
 
 const initSettings=()=>{
   const panel=document.getElementById('settings-panel');
+  const mode=document.getElementById('mode');
   const depth=document.getElementById('depth');
   const depthVal=document.getElementById('depth-val');
+  const elo=document.getElementById('elo');
+  const eloVal=document.getElementById('elo-val');
   const closeBtn=document.getElementById('close-settings');
-  depth.value=settings.depth;depthVal.textContent=settings.depth;
-  depth.addEventListener('input',()=>{settings.depth=parseInt(depth.value);depthVal.textContent=settings.depth;});
+  mode.value=settings.mode;depth.value=settings.depth;depthVal.textContent=settings.depth;elo.value=settings.elo;eloVal.textContent=settings.elo;
+  mode.addEventListener('change',()=>{settings.mode=mode.value;if(window.AndroidJS)AndroidJS.saveSetting('personality',settings.mode);analyzePosition();});
+  depth.addEventListener('input',()=>{settings.depth=parseInt(depth.value);depthVal.textContent=settings.depth;if(window.AndroidJS)AndroidJS.saveSetting('sfDepth',settings.depth);});
+  elo.addEventListener('input',()=>{settings.elo=parseInt(elo.value);eloVal.textContent=settings.elo;if(window.AndroidJS)AndroidJS.saveSetting('maiaElo',settings.elo);});
   closeBtn.addEventListener('click',()=>{panel.classList.remove('active');});
   document.getElementById('btn-settings').addEventListener('click',()=>{panel.classList.add('active');});
 };
@@ -383,19 +455,13 @@ const initSettings=()=>{
 return{
   init(){
     try{
+      if(window.AndroidJS){try{const s=JSON.parse(AndroidJS.getSettings());if(s.sfDepth)settings.depth=s.sfDepth;if(s.maiaElo)settings.elo=s.maiaElo;if(s.personality)settings.mode=s.personality;}catch(e){}}
       parse(INITIAL_FEN);render();
-      analyzePosition(INITIAL_FEN);
+      analyzePosition();
       initSettings();
       window.addEventListener('resize',drawArrows);
     }catch(e){console.error('init',e);}
   },
-  setFen(f){try{parse(f);clr();render();}catch(e){}},
-  setLastMove(a,b){try{clr();document.querySelector(`[data-id="${a}"]`)?.classList.add('last');document.querySelector(`[data-id="${b}"]`)?.classList.add('last');}catch(e){}},
-  setEvalMoves(l){try{l.forEach(m=>document.querySelector(`[data-id="${m.to}"]`)?.classList.add(m.cls));}catch(e){}},
-  showArrow(a,b,c){try{arrows.push({from:a,to:b,color:c});drawArrows();}catch(e){}},
-  clearArrows(){try{arrows=[];drawArrows();}catch(e){}},
-  setEvalText(t){try{document.getElementById('eval').textContent=t;}catch(e){}},
-  setEngine(t){try{document.getElementById('engine').textContent=t;}catch(e){}},
   flip(){try{flipped=!flipped;render();}catch(e){}},
   undo(){
     try{
@@ -405,15 +471,13 @@ return{
       board[fromR][fromF]=last.piece;board[toR][toF]=last.captured;
       if(last.epCaptured)board[last.epCaptured.r][last.epCaptured.f]=last.epCaptured.piece;
       if(last.rookMove){const rfF=F.indexOf(last.rookMove.from[0]),rfR=8-(+last.rookMove.from[1]);const rtF=F.indexOf(last.rookMove.to[0]),rtR=8-(+last.rookMove.to[1]);board[rfR][rfF]=last.rookMove.piece;board[rtR][rtF]=null;}
-      turn=last.prevTurn;epTarget=last.prevEp;castling=last.prevCastling;currentEval=last.prevEval;
-      bestMoveArrow=last.bestMove;
-      lastMoveFrom=history.length>0?history[history.length-1].to:null;
+      turn=last.prevTurn;epTarget=last.prevEp;castling=last.prevCastling;currentEval=last.prevEval;bestMoveArrow=last.bestMove;
+      lastMoveFrom=history.length>0?history[history.length-1].from:null;
       lastMoveTo=history.length>0?history[history.length-1].to:null;
-      sel=null;render();
-      showClassificationIcon(null);
+      sel=null;render();showClassificationIcon(null);analyzePosition();
     }catch(e){console.error('undo',e);}
   },
-  reset(){try{history=[];arrows=[];flipped=false;sel=null;epTarget=null;castling={wK:true,wQ:true,bK:true,bQ:true};currentEval=0;lastMoveFrom=null;lastMoveTo=null;bestMoveArrow=null;parse(INITIAL_FEN);clr();render();analyzePosition(INITIAL_FEN);}catch(e){}},
+  reset(){try{history=[];flipped=false;sel=null;epTarget=null;castling={wK:true,wQ:true,bK:true,bQ:true};currentEval=0;lastMoveFrom=null;lastMoveTo=null;bestMoveArrow=null;humanMoveArrow=null;parse(INITIAL_FEN);clr();render();analyzePosition();}catch(e){}},
   getFen(){
     try{
       let fen='';for(let r=0;r<8;r++){let empty=0;for(let f=0;f<8;f++){const p=board[r][f];if(!p)empty++;else{if(empty>0){fen+=empty;empty=0;}fen+=p.w?p.t.toUpperCase():p.t;}}if(empty>0)fen+=empty;if(r<7)fen+='/';}

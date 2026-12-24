@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -28,6 +29,7 @@ class OverlayService : Service() {
 
     private var web: WebView? = null
     private var container: FrameLayout? = null
+    private var miniButton: Button? = null
     private var wm: WindowManager? = null
     private var isMinimized = false
 
@@ -35,7 +37,6 @@ class OverlayService : Service() {
         @JavascriptInterface
         fun onMove(uci: String) {
             Log.d("COACH", "mov: $uci")
-            // Aquí en el futuro llamaremos a Stockfish/Maia
         }
         @JavascriptInterface
         fun onUndo() {
@@ -165,28 +166,78 @@ class OverlayService : Service() {
         }
     }
 
-    private fun toggleMinimize() {
-        val frame = container ?: return
+    private fun createMiniButton() {
         val density = resources.displayMetrics.density
-        val width = (340 * density).toInt()
-        val params = frame.layoutParams as? WindowManager.LayoutParams ?: return
+        val btn = Button(this).apply {
+            text = "♟"
+            textSize = 24f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#7c3aed"))
+            setPadding(0, 0, 0, 0)
+            val size = (56 * density).toInt()
+            val params = FrameLayout.LayoutParams(size, size)
+            layoutParams = params
+            elevation = 8f
+            setOnClickListener {
+                toggleMinimize()
+            }
+        }
+        miniButton = btn
 
-        if (isMinimized) {
-            val height = (560 * density).toInt()
-            params.width = width
-            params.height = height
-            isMinimized = false
+        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
-            val height = (50 * density).toInt()
-            params.width = width
-            params.height = height
-            isMinimized = true
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 20
+            y = 200
         }
 
         try {
-            wm?.updateViewLayout(frame, params)
+            wm?.addView(btn, params)
         } catch (e: Exception) {
-            Log.e("COACH", "Error updating layout", e)
+            Log.e("COACH", "Error adding mini button", e)
+        }
+    }
+
+    private fun toggleMinimize() {
+        if (isMinimized) {
+            // Restaurar
+            miniButton?.let {
+                try { wm?.removeView(it) } catch (_: Exception) {}
+            }
+            miniButton = null
+            container?.let {
+                val density = resources.displayMetrics.density
+                val width = (340 * density).toInt()
+                val height = (560 * density).toInt()
+                val params = it.layoutParams as? WindowManager.LayoutParams ?: return
+                params.width = width
+                params.height = height
+                try {
+                    wm?.updateViewLayout(it, params)
+                } catch (e: Exception) {
+                    Log.e("COACH", "Error restoring", e)
+                }
+            }
+            isMinimized = false
+        } else {
+            // Minimizar
+            container?.let {
+                try { wm?.removeView(it) } catch (_: Exception) {}
+            }
+            createMiniButton()
+            isMinimized = true
         }
     }
 
@@ -195,8 +246,12 @@ class OverlayService : Service() {
         try {
             container?.let { wm?.removeView(it) }
         } catch (_: Exception) {}
+        try {
+            miniButton?.let { wm?.removeView(it) }
+        } catch (_: Exception) {}
         container = null
         web = null
+        miniButton = null
     }
 
     private fun createNotificationChannel() {

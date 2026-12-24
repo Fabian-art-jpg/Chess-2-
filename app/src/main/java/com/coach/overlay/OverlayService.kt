@@ -105,28 +105,27 @@ class OverlayService : Service() {
     }
 
     private fun minimize() {
+        val webView = web ?: return
+        val density = resources.displayMetrics.density
+        val width = (340 * density).toInt()
+        val params = webView.layoutParams as? WindowManager.LayoutParams ?: return
+        
         if (isMinimized) {
-            // Restaurar tamaño completo
-            val webView = web ?: return
-            val density = resources.displayMetrics.density
-            val width = (340 * density).toInt()
             val height = (560 * density).toInt()
-            val params = webView.layoutParams as WindowManager.LayoutParams
             params.width = width
             params.height = height
-            wm?.updateViewLayout(webView, params)
             isMinimized = false
         } else {
-            // Minimizar a solo título
-            val webView = web ?: return
-            val density = resources.displayMetrics.density
-            val width = (340 * density).toInt()
             val height = (50 * density).toInt()
-            val params = webView.layoutParams as WindowManager.LayoutParams
             params.width = width
             params.height = height
-            wm?.updateViewLayout(webView, params)
             isMinimized = true
+        }
+        
+        try {
+            wm?.updateViewLayout(webView, params)
+        } catch (e: Exception) {
+            Log.e("COACH", "Error updating layout", e)
         }
     }
 

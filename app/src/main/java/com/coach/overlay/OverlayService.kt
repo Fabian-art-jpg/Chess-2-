@@ -13,7 +13,6 @@ import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -46,18 +45,9 @@ class OverlayService : Service() {
         @JavascriptInterface fun onClose() {
             android.os.Handler(android.os.Looper.getMainLooper()).post { stopSelf() }
         }
-        @JavascriptInterface fun getSettings(): String {
-            val sfDepth = SettingsManager.getSfDepth(this@OverlayService)
-            val personality = SettingsManager.getPersonality(this@OverlayService)
-            val maiaElo = SettingsManager.getMaiaElo(this@OverlayService)
-            return """{"sfDepth":$sfDepth,"personality":"$personality","maiaElo":$maiaElo}"""
-        }
+        @JavascriptInterface fun getSettings(): String = SettingsManager.getJSON(this@OverlayService)
         @JavascriptInterface fun saveSetting(key: String, value: String) {
-            when (key) {
-                "sfDepth" -> SettingsManager.setSfDepth(this@OverlayService, value.toIntOrNull() ?: 3)
-                "personality" -> SettingsManager.setPersonality(this@OverlayService, value)
-                "maiaElo" -> SettingsManager.setMaiaElo(this@OverlayService, value.toIntOrNull() ?: 1500)
-            }
+            SettingsManager.setKey(this@OverlayService, key, value)
         }
     }
 
@@ -79,12 +69,9 @@ class OverlayService : Service() {
     private fun createMainView() {
         val density = resources.displayMetrics.density
         val width = (352 * density).toInt()
-        val height = (620 * density).toInt()
+        val height = (640 * density).toInt()
 
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        }
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
         container = frame
 
         val webView = WebView(this).apply {
@@ -95,11 +82,11 @@ class OverlayService : Service() {
             settings.allowFileAccessFromFileURLs = true
             settings.setSupportZoom(false)
             settings.builtInZoomControls = false
+            settings.setSupportMultipleWindows(false)
             overScrollMode = WebView.OVER_SCROLL_NEVER
             webViewClient = WebViewClient()
             addJavascriptInterface(JS(), "AndroidJS")
             setBackgroundColor(Color.TRANSPARENT)
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             loadUrl("file:///android_asset/board.html")
         }
         web = webView
@@ -117,7 +104,7 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 12; y = 120 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 12; y = 110 }
         mainParams = params
 
         try { wm?.addView(frame, params) } catch (e: Exception) { Log.e("COACH", "add view", e) }
@@ -133,7 +120,7 @@ class OverlayService : Service() {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#7c3aed"))
             }
-            elevation = 8f
+            elevation = 6f
             layoutParams = FrameLayout.LayoutParams(size, size)
         }
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)

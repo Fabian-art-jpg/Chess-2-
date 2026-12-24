@@ -120,25 +120,7 @@ val webView = WebView(this).apply {
             }
             setOnClickListener { stopSelf() }
         }
-        val btnSettings = Button(this).apply {
-    text = "⚙"
-    textSize = 18f
-    setTextColor(Color.WHITE)
-    setBackgroundColor(Color.parseColor("#3b82f6"))
-    setPadding(0, 0, 0, 0)
-    val size = (36 * density).toInt()
-    layoutParams = FrameLayout.LayoutParams(size, size).apply {
-        gravity = Gravity.TOP or Gravity.END
-        marginEnd = (92 * density).toInt()
-        topMargin = (8 * density).toInt()
-    }
-    setOnClickListener {
-        val intent = Intent(this@OverlayService, SettingsActivity::class.java)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(intent)
-    }
-}
-        frame.addView(btnSettings)
+    
         frame.addView(btnMinimize)
         frame.addView(btnClose)
 
